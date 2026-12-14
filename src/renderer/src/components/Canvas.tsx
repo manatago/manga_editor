@@ -381,7 +381,7 @@ const Canvas: React.FC<{ stageRef: React.RefObject<Konva.Stage | null> }> = ({ s
                                                 fontSize={13}
                                                 lineHeight={1.4}
                                                 fill="#64748b"
-                                                verticalAlign="bottom"
+                                                verticalAlign={p.backdrop && p.backdrop !== 'bottom' ? 'top' : 'bottom'}
                                                 wrap="char"
                                                 ellipsis
                                             />

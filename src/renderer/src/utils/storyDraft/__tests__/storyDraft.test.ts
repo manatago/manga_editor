@@ -1,3 +1,5 @@
+import { pageContent } from '../../chapters'
+import { buildChapterExport, chapterExportFileName } from '../exportChapter'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { kindOfBubble } from '../../script/lineKinds'
 import { useMangaStore } from '../../../store/useMangaStore'
@@ -338,5 +340,158 @@ describe('ラフ案: 斜めの境目とはみ出し', () => {
         expect(p.panels[0].protrudeEdges).toEqual({ top: true, right: false, bottom: false, left: true })
         expect(p.panels[0].imageProtrude).toBeFalsy()
         expect(p.panels[1].protrudePlan).toBeUndefined()
+    })
+})
+
+describe('ラフ案: 吹き出しの置き場所', () => {
+    const one = (lines: { text: string; pos?: string }[]): ReturnType<typeof buildPagesFromDraft>[number] => {
+        const draft = normalizeDraft({
+            pages: [
+                {
+                    layout: { split: 'rows', bands: [{ size: 1, cells: [1], tilt: 0, cellTilt: 0 }] },
+                    panels: [{ scene: '', protrude: [], lines: lines.map((l) => ({ speaker: 'A', kind: 'speech', ...l })) }]
+                }
+            ]
+        })
+        return buildPagesFromDraft(draft, { referenceCharacters: [] })[0]
+    }
+    const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean =>
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+    it('指定した場所に置く（右上・左下・中央下）', () => {
+        const p = one([
+            { text: 'あ', pos: 'top-right' },
+            { text: 'い', pos: 'bottom-left' },
+            { text: 'う', pos: 'bottom-center' }
+        ])
+        const panel = p.panels[0]
+        const cx = (b: { x: number; width: number }): number => (b.x + b.width / 2 - panel.x) / panel.width
+        const cy = (b: { y: number; height: number }): number => (b.y + b.height / 2 - panel.y) / panel.height
+        const [a, b, c] = p.bubbles
+        expect(cx(a)).toBeGreaterThan(0.8)
+        expect(cy(a)).toBeLessThan(0.2)
+        expect(cx(b)).toBeLessThan(0.2)
+        expect(cy(b)).toBeGreaterThan(0.8)
+        expect(cx(c)).toBeGreaterThan(0.4)
+        expect(cx(c)).toBeLessThan(0.6)
+        expect(cy(c)).toBeGreaterThan(0.8)
+    })
+
+    it('同じ場所が重なったら、重ならないようにずらす（コマの中に収める）', () => {
+        const lines = ['top-right', 'top-right', 'bottom-left', 'bottom-left', 'bottom-right', 'unknown'].map((pos) => ({ text: 'せりふ\nです', pos }))
+        const p = one(lines)
+        const panel = p.panels[0]
+        p.bubbles.forEach((a, i) => {
+            expect(a.x).toBeGreaterThanOrEqual(panel.x)
+            expect(a.x + a.width).toBeLessThanOrEqual(panel.x + panel.width)
+            expect(a.y).toBeGreaterThanOrEqual(panel.y)
+            p.bubbles.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false))
+        })
+        // 知らない場所の指定は右上扱い
+        expect(normalizeDraft({ pages: [{ layout: {}, panels: [{ scene: '', lines: [{ speaker: '', kind: 'speech', text: 'a', pos: 'x' }] }] }] })[0].panels[0].lines[0].pos).toBeUndefined()
+    })
+
+    it('置いた場所は、作り直しのときに AI へ引き継がれる', () => {
+        const p = one([
+            { text: 'あ', pos: 'top-right' },
+            { text: 'い', pos: 'bottom-left' }
+        ])
+        expect(pageContent(p).panels[0].lines.map((l) => l.pos)).toEqual(['top-right', 'bottom-left'])
+    })
+})
+
+describe('ラフ案: 背景のコマ（時間の経過・場面転換）', () => {
+    const make = (area: string, tilt = 0): ReturnType<typeof buildPagesFromDraft>[number] =>
+        buildPagesFromDraft(
+            normalizeDraft({
+                pages: [
+                    {
+                        layout: { split: 'rows', bands: [{ size: 1, cells: [1, 1], tilt, cellTilt: 0 }, { size: 1, cells: [1], tilt: 0, cellTilt: 0 }] },
+                        backdrop: { area, scene: '背景: 夕焼けの校舎' },
+                        panels: [1, 2, 3].map((n) => ({ scene: `コマ${n}`, protrude: [], lines: [] }))
+                    }
+                ]
+            }),
+            { referenceCharacters: [] }
+        )[0]
+
+    it('none なら背景のコマは無い', () => {
+        const p = make('none')
+        expect(p.panels).toHaveLength(3)
+        expect(p.panels.some((x) => x.backdrop)).toBe(false)
+    })
+
+    it('top: いちばん後ろに風景のコマを敷き、ふつうのコマは下へ寄せて重ねる', () => {
+        const base = make('none')
+        const p = make('top')
+        expect(p.panels).toHaveLength(4)
+        const [back, ...front] = p.panels
+        expect(back).toMatchObject({ backdrop: 'top', sceneNote: '背景: 夕焼けの校舎' })
+        expect(back.width).toBeGreaterThan((p.pageWidth ?? 840) * 0.9)
+        // ふつうのコマは下へ寄り、上端が背景のコマに重なる
+        const frontTop = Math.min(...front.map((x) => x.y))
+        expect(frontTop).toBeGreaterThan(Math.min(...base.panels.map((x) => x.y)) + 200)
+        expect(frontTop).toBeLessThan(back.y + back.height)
+        expect(front.map((x) => x.sceneNote)).toEqual(['コマ1', 'コマ2', 'コマ3'])
+        // 作り直しのときは、背景のコマをコマに数えずに引き継ぐ
+        const c = pageContent(p)
+        expect(c.backdrop).toEqual({ area: 'top', scene: '背景: 夕焼けの校舎' })
+        expect(c.panels.map((x) => x.scene)).toEqual(['コマ1', 'コマ2', 'コマ3'])
+    })
+
+    it('full: ページ全体に敷き、ふつうのコマは内側へ縮める。斜めの境目も一緒に縮む', () => {
+        const p = make('full', 2)
+        const [back, ...front] = p.panels
+        expect(back.backdrop).toBe('full')
+        front.forEach((x) => {
+            expect(x.x).toBeGreaterThan(back.x + 30)
+            expect(x.x + x.width).toBeLessThan(back.x + back.width - 30)
+            expect(x.y).toBeGreaterThan(back.y + 150)
+        })
+        expect(front[0].type).toBe('trapezoid-v')
+    })
+})
+
+describe('章の JSON 書き出し', () => {
+    it('コマの位置（％）・読む順・絵のメモ・セリフ・背景のコマ・台形の頂点を書き出す', () => {
+        const [page] = buildPagesFromDraft(
+            normalizeDraft({
+                pages: [
+                    {
+                        layout: { split: 'rows', bands: [{ size: 1, cells: [1, 1], tilt: 2, cellTilt: 0 }, { size: 1, cells: [1], tilt: 0, cellTilt: 0 }] },
+                        backdrop: { area: 'top', scene: '背景: 朝の街' },
+                        panels: [
+                            { scene: '右上', protrude: ['top'], lines: [{ speaker: '花子', kind: 'shout', text: 'おい', pos: 'bottom-left' }] },
+                            { scene: '左上', protrude: [], lines: [] },
+                            { scene: '下', protrude: [], lines: [] }
+                        ]
+                    }
+                ]
+            }),
+            { referenceCharacters: [] }
+        )
+        const out = buildChapterExport({ name: '第1章', story: 'あらすじ' }, [page], [])
+        expect(out.chapter).toEqual({ name: '第1章', story: 'あらすじ' })
+        const panels = out.pages[0].panels
+        expect(panels.map((p) => [p.order, p.scene])).toEqual([
+            [0, '背景: 朝の街'],
+            [1, '右上'],
+            [2, '左上'],
+            [3, '下']
+        ])
+        expect(panels[0].behind).toBe(true)
+        expect(panels[1]).toMatchObject({ protrude: ['top'], lines: [{ speaker: '花子', kind: 'shout', text: 'おい', pos: 'bottom-left' }] })
+        expect(panels[1].corners).toHaveLength(4)
+        expect(panels[0].corners).toBeUndefined()
+        panels.forEach((p) => {
+            expect(p.x).toBeGreaterThanOrEqual(0)
+            expect(p.x + p.w).toBeLessThanOrEqual(100)
+            expect(p.y + p.h).toBeLessThanOrEqual(100)
+        })
+        // 右のコマは左のコマより右
+        expect(panels[1].x).toBeGreaterThan(panels[2].x)
+        expect(buildChapterExport(null, [page], []).chapter.name).toBe('章なし')
+        expect(chapterExportFileName('第1章: 出会い/前編')).toBe('第1章_出会い_前編_rough.json')
+        expect(chapterExportFileName('')).toBe('章なし_rough.json')
     })
 })

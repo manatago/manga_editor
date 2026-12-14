@@ -13,10 +13,25 @@ export interface OutlinePage {
     summary: string
 }
 
+/** 吹き出しをコマのどこに置くか（視線の流れを作るため AI が決める） */
+export const BUBBLE_POSITIONS = [
+    'top-right',
+    'top-center',
+    'top-left',
+    'middle-right',
+    'middle-left',
+    'bottom-right',
+    'bottom-center',
+    'bottom-left'
+] as const
+export type BubblePos = (typeof BUBBLE_POSITIONS)[number]
+
 export interface DraftLine {
     speaker: string
     kind: LineKind
     text: string
+    /** コマの中の置き場所（無ければ右上から順に並べる） */
+    pos?: BubblePos
 }
 
 export type ProtrudeEdge = 'top' | 'right' | 'bottom' | 'left'
@@ -51,6 +66,19 @@ export interface DraftPage {
     /** 自作テンプレートを使う場合の名前 */
     template?: string
     panels: DraftPanel[]
+    /** ほかのコマの後ろに重ねて敷く背景のコマ（時間の経過・場面転換を見せる） */
+    backdrop?: { area: BackdropArea; rect: NormRect; scene: string }
+}
+
+/** 背景のコマを敷く場所。top=ページの上、bottom=ページの下、full=ページ全体 */
+export type BackdropArea = 'top' | 'bottom' | 'full'
+export const BACKDROP_AREAS = ['none', 'top', 'bottom', 'full'] as const
+
+/** 背景のコマの範囲と、その手前に重ねるふつうのコマの範囲（ページの有効範囲に対する割合） */
+const BACKDROP_GEOMETRY: Record<BackdropArea, { back: NormRect; front: NormRect }> = {
+    top: { back: { x: 0, y: 0, w: 1, h: 0.44 }, front: { x: 0, y: 0.3, w: 1, h: 0.7 } },
+    bottom: { back: { x: 0, y: 0.56, w: 1, h: 0.44 }, front: { x: 0, y: 0, w: 1, h: 0.7 } },
+    full: { back: { x: 0, y: 0, w: 1, h: 1 }, front: { x: 0.07, y: 0.2, w: 0.86, h: 0.73 } }
 }
 
 /** AI が返すコマ割りの指定。ページを「段」か「列」に切り、それぞれをさらにコマに切る */
@@ -166,9 +194,10 @@ export function buildDraftSchema(templateNames: string[] = []): unknown {
                             properties: {
                                 speaker: { type: 'string' },
                                 kind: { type: 'string', enum: LINE_KIND_ORDER },
-                                text: { type: 'string' }
+                                text: { type: 'string' },
+                                pos: { type: 'string', enum: BUBBLE_POSITIONS }
                             },
-                            required: ['speaker', 'kind', 'text'],
+                            required: ['speaker', 'kind', 'text', 'pos'],
                             additionalProperties: false
                         }
                     }
@@ -178,7 +207,13 @@ export function buildDraftSchema(templateNames: string[] = []): unknown {
             }
         }
     }
-    const required = ['layout', 'panels']
+    pageProps.backdrop = {
+        type: 'object',
+        properties: { area: { type: 'string', enum: BACKDROP_AREAS }, scene: { type: 'string' } },
+        required: ['area', 'scene'],
+        additionalProperties: false
+    }
+    const required = ['layout', 'backdrop', 'panels']
     if (templateNames.length > 0) {
         pageProps.template = { type: 'string', enum: ['', ...templateNames] }
         required.push('template')
@@ -409,6 +444,44 @@ ${describeTemplates(templates)}
 - 会話が続くページは 4〜6 コマ、見せ場のページは 1〜3 コマ。
 - 前のページと同じ形を続けない。rows だけに偏らず columns も使う。
 
+## 時間の経過・場面転換
+時間が飛ぶ（翌日、放課後、数時間後）か、場所が変わるところでは、読者にそれが伝わる絵を必ず入れます。次のどちらかを使います。
+1. 風景のコマ: 人物のいないふつうのコマに、場所や時間帯が分かる絵（校舎の外観、夕焼けの空、夜の街、時計など）を入れる。場面の最初のコマとして、横長で細めに置く。小さな切り替えはこちら。
+2. 背景のコマ（backdrop）: ほかのコマの後ろに大きな風景のコマを敷き、その上にふつうのコマを重ねる。章の始まり、日が変わる、大きく場所が変わるなど、大きな切り替えに使う。
+   - backdrop.area: "top"=ページの上に敷く（上に風景が見え、その下にコマが重なる）、"bottom"=ページの下に敷く（場面の終わりの余韻や、次の場面への移り）、"full"=ページ全体に敷く（コマのまわりに風景が見える）、"none"=使わない。
+   - backdrop.scene: 敷く風景を「背景: 夕焼けの校舎の全景。空が大きく入る」のように 1 行で書く。人物は入れない。"none" のときは空文字。
+   - 背景のコマは panels に数えない。layout と panels は、その上に重ねるふつうのコマだけを書く。
+   - 使うのは多くても 4〜5 ページに 1 回。切り替えのないページは必ず "none"。1 つの切り替えに、風景のコマと背景のコマの両方は使わない。
+時間も場所も変わらないページでは、どちらも使いません。
+
+## めくり（ページの最初と最後のコマ）
+この作品は電子書籍で、1 ページずつ表示されます。どのページも、開いた瞬間が勝負です。
+- ページの最初のコマは、めくった直後に目に入る。そのページの見せ場・登場・驚き・答えは、なるべく最初のコマか、最初の段の大きなコマに置く。
+- ページの最後のコマは、次をめくらせる「引き」にする。問いかけ、言いかけ、何かに気づいた顔、動き出す直前など、続きが気になるところで切る。
+- 引きのために新しい出来事を足さない。ページ割りに書かれた出来事の「どこで切るか」だけで作る。
+- 最後のページの最後のコマは引きにせず、ページ割りの最後の出来事を落ち着いて見せて終える。
+
+## 視線の流れ
+読者の目は、ページの右上から左下へ流れます。コマの中でも同じです。この流れに逆らわないように組みます。
+- コマの中では、右上 → 左下の順に「最初のセリフ → 人物 → 次のセリフ」と目が進むように置く。
+- 吹き出しは、話している人物の近くに置く。右にいる人物のセリフは右側、左にいる人物のセリフは左側。
+- 先に読ませるセリフほど、右・上に置く。同じコマで 2 人が話すなら、先に話す人物を右に立たせる。
+- 人物の顔や見せたい物を、吹き出しで隠さない。顔のアップのコマは、吹き出しを顔の反対側の端に寄せる。
+- コマの最後に目が止まる場所（最後の吹き出しや、人物の視線の先）を、次のコマの入口に近づける。段の左端のコマの次は下の段の右端なので、左下で終わらせると自然に下へ移れる。
+- 人物の向き: 前へ進む・追う・攻める動きは左向き（読む方向と同じ）、ためらう・振り返る・押し戻される動きは右向きにすると読みやすい。
+- 同じ場面で向かい合う 2 人は、コマが変わっても左右の位置を入れ替えない（入れ替えると誰が誰か分からなくなる）。入れ替えるのは、場面が変わるか、カメラが回り込んだことが絵で分かるときだけ。
+
+## プロの漫画でよく使われる組み立て
+- 1 ページに見せ場は 1 つ。いちばん大きいコマをそれに使い、ほかのコマは見せ場へ向かう助走にする。
+- 大ゴマの直前は、小さいコマを続けて溜める。小さいコマが続いたあとの大ゴマは、同じ大きさでも強く見える。
+- コマの大きさは、その瞬間の重さと時間の長さ。一瞬の反応は小さく、じっくり見せたい間は大きく。
+- 場面が変わる最初のコマは、場所が分かる引きの絵（建物・部屋の全景）を横長に置く。そのあと人物に寄る。
+- カメラの距離を変える。引き → 中 → アップと寄っていく。同じ距離の絵を 3 コマ続けない。
+- 会話は、話す人物が変わるたびに切り返す。ただし全部を切り返しにせず、ときどき 2 人を 1 コマに入れて位置関係を見せる。
+- 気持ちが動く瞬間は、顔のアップにしてセリフを減らす。セリフのないコマ（表情・手元・風景）を挟むと間が生まれる。
+- 縦長のコマは立ち姿・落下・一瞬の動き、横長のコマは広がり・ゆっくり流れる時間に向く。
+- セリフが多いコマは大きく、少ないコマは小さく。小さいコマに吹き出しを 2 つ以上入れない。
+
 ## 斜めの境目（tilt / cellTilt）
 コマとコマの境目を斜めにして、台形のコマを作れます。ふだんは 0（まっすぐ）にします。
 - tilt: その段（列）と、次の段（列）との境目の傾き。最後の段（列）の tilt は使われないので 0。
@@ -428,7 +501,7 @@ ${templateSection}
 # コマ
 - scene: そのコマに入れる画像を作るための指示。作者はこれを見て 1 コマずつ画像を作るので、絵として具体的に書く。次の 3 行で書き、行の間は改行（\\n）で区切る。
   構図: カメラの距離（アップ／バストアップ／全身／引き）と角度（正面／横／あおり／俯瞰／肩越し）。コマの形（縦長・横長・大小）に合わせる。
-  人物: 誰が、どんな姿勢・しぐさ・表情か。画面のどこにいるか、視線の向き。人物を描かないコマは「なし」。
+  人物: 誰が、どんな姿勢・しぐさ・表情か。コマの中の立ち位置（右／中央／左）と、体と視線の向き（右向き／左向き／正面）を必ず書く。人物を描かないコマは「なし」。
   背景: 場所、時間帯や光、画面に入る小物。
 - protrude: 人物がコマの枠を越えてはみ出す辺の一覧（"top"=上、"right"=右、"bottom"=下、"left"=左）。はみ出さないコマは空の配列。ほとんどのコマは空にする。
   - 使うのは、初登場・決めの立ち姿・迫力を出したい瞬間など、人物を強く見せたいコマだけ。多くても 2〜3 ページに 1 コマ。作者が求めているときはその指示に従う。
@@ -436,10 +509,15 @@ ${templateSection}
   - はみ出す先の隣のコマは、はみ出した人物が上に重なる。隣のコマのその側には顔やセリフを置かない（scene の人物の位置で避ける）。
   - はみ出すコマの scene の「人物」には、どこが枠を越えるかを書く（例: 頭と肩が上の枠を越える）。
 - lines: そのコマのセリフ。絵だけで見せるコマは空の配列にする。1コマのセリフは多くても 3 つまで。
+  - 擬音・効果音（ガラッ、バンッ など）は lines に入れない。scene の「背景」の行の最後に「効果音: ガラッ」のように書く（作者が描き文字で入れる）。
 
 # セリフ
 - speaker: 話している人物の名前。登場人物の一覧にある名前はその表記のまま使う。ナレーションは空文字。
 - kind: ${LINE_KIND_ORDER.map((k) => `${k}=${LINE_KIND_LABELS[k]}`).join('、')}。普通の会話は speech、心の中は thought、大声は shout、地の文は narration。
+- pos: 吹き出しを置く場所。${BUBBLE_POSITIONS.join(' / ')} から選ぶ（top=上、middle=中ほど、bottom=下、right=右、center=中央、left=左）。
+  - 上の「視線の流れ」に従って決める。scene の「人物」に書いた立ち位置と合わせる（右にいる人物のセリフは right）。
+  - 同じコマの吹き出しは、lines の順に右上から左下へ並ぶようにする。後のセリフを、前のセリフより右や上に置かない。
+  - 同じコマで同じ pos を 2 回使わない。ナレーションは top-right か bottom-left が基本。
 - text: 縦書きの吹き出しに入れる文。1 行は 8 文字前後までにして、意味の切れ目で改行（\\n）を入れる。1 つの吹き出しは 4 行程度まで。長い話は吹き出しを分ける。`
 }
 
@@ -488,6 +566,63 @@ ${outlineText}
 ${prev}${revise}
 # 依頼
 ${start + 1}ページから${end}ページまでの ${end - start} ページぶんを、この順で pages に入れて返してください。`
+}
+
+/**
+ * 作ったコマ割りとセリフを AI 自身に点検させ、直した版を返させる依頼文。
+ * 直すのは組み立て（コマ割り・置き場所・絵のメモの構図）で、話の中身は変えさせない。
+ */
+export function buildReviewPrompt(opts: {
+    story: string
+    outline: OutlinePage[]
+    characters: DraftCharacter[]
+    /** 点検する範囲（0 始まり・end は含まない） */
+    start: number
+    end: number
+    /** AI が返したままのページ（layout・panels を含む） */
+    pages: unknown[]
+    /** 直前のページ（形が続いていないかを見るための参考） */
+    previous?: unknown
+}): string {
+    const { start, end, outline } = opts
+    const outlineText = outline
+        .slice(start, end)
+        .map((p, i) => `${start + i + 1}ページ: ${p.summary.trim()}`)
+        .join('\n')
+    const isLast = end >= outline.length
+    return `# 登場人物
+${describeCharacters(opts.characters)}
+
+# この章の内容
+${opts.story.trim()}
+
+# 点検するページのページ割り（全 ${outline.length} ページ中 ${start + 1}〜${end} ページ）
+${outlineText}
+${opts.previous ? `\n# 直前のページ（変えない。参考）\n${JSON.stringify(opts.previous)}\n` : ''}
+# 点検する下書き（${end - start} ページ・ページ順）
+${opts.pages.map((p, i) => `${start + i + 1}ページ: ${JSON.stringify(p)}`).join('\n')}
+
+# 依頼
+上の下書きを、編集者として 1 ページずつ点検し、問題のあるところだけを直してください。問題のないページはそのまま返します。
+
+点検すること:
+1. めくり: 各ページの最初のコマ（めくった直後）に、そのページの見せ場か、目を引く絵が来ているか。最後のコマが引きになっているか${isLast ? '（章の最後のページは引きにしない）' : ''}。
+2. 見せ場の大きさ: そのページでいちばん大事な瞬間が、いちばん大きいコマになっているか。小さいコマに埋もれていないか。
+3. 緩急: 同じ形のページが続いていないか。コマの数や大きさが単調でないか。大ゴマの前に溜めがあるか。
+4. 視線の流れ: 各コマで、吹き出しの pos と人物の立ち位置が右上から左下へ流れているか。後のセリフが前のセリフより右や上に無いか。吹き出しが話者から遠くないか。顔を隠していないか。同じコマで同じ pos が重なっていないか。
+5. 人物の左右: 同じ場面で向かい合う人物の左右が、コマごとに入れ替わっていないか。
+6. セリフの量: 小さいコマにセリフが多すぎないか。1 つの吹き出しが長すぎないか。
+7. カメラ: 同じ距離・同じ角度の絵が 3 コマ以上続いていないか。場面の最初に場所が分かる絵があるか。
+8. 時間の経過・場面転換: 時間が飛ぶ・場所が変わるところに、風景のコマか背景のコマ（backdrop）のどちらかが入っているか。切り替えのないページで backdrop を使っていないか。
+9. 斜めの境目・はみ出し: 使いすぎていないか。普通の会話に使っていないか。
+10. 形の整合: panels の数が layout の cells の個数の合計と同じか。
+
+直すときの決まり:
+- 直してよいのは、コマ割り（layout）、背景のコマ（backdrop）、コマの分け方と順番、pos、scene の構図と人物の位置、セリフの分け方（長い吹き出しを分ける・コマを移す）。
+- 話の中身は変えない。出来事・セリフの意味・話者を変えない。新しい出来事やセリフを足さない。ページをまたいで内容を動かさない。
+- ページの数と順番は変えない。
+
+直した ${end - start} ページを、この順で pages に入れて返してください。`
 }
 
 /** 1 ページだけを作り直す依頼文。前後のページは変えないので、話がつながるように参考として渡す */
@@ -542,6 +677,7 @@ export function normalizeOutline(data: unknown): OutlinePage[] {
 }
 
 const KIND_SET = new Set<string>(LINE_KIND_ORDER)
+const POS_SET = new Set<string>(BUBBLE_POSITIONS)
 
 /**
  * AI の返答からコマ割りとセリフを取り出し、アプリで扱える形に直す。
@@ -552,7 +688,7 @@ export function normalizeDraft(data: unknown, templates: PageTemplate[] = []): D
     const pages = (data as { pages?: unknown } | null)?.pages
     if (!Array.isArray(pages)) return []
     return pages.map((raw) => {
-        const p = (raw ?? {}) as { layout?: unknown; template?: unknown; panels?: unknown }
+        const p = (raw ?? {}) as { layout?: unknown; template?: unknown; panels?: unknown; backdrop?: unknown }
         const rawPanels = Array.isArray(p.panels) ? p.panels : []
         const panels: DraftPanel[] = rawPanels.map((rp) => {
             const panel = (rp ?? {}) as { scene?: unknown; lines?: unknown; protrude?: unknown }
@@ -560,12 +696,13 @@ export function normalizeDraft(data: unknown, templates: PageTemplate[] = []): D
             const rawLines = Array.isArray(panel.lines) ? panel.lines : []
             const lines: DraftLine[] = rawLines
                 .map((rl) => {
-                    const l = (rl ?? {}) as { speaker?: unknown; kind?: unknown; text?: unknown }
+                    const l = (rl ?? {}) as { speaker?: unknown; kind?: unknown; text?: unknown; pos?: unknown }
                     const kind = (typeof l.kind === 'string' && KIND_SET.has(l.kind) ? l.kind : 'speech') as LineKind
                     return {
                         speaker: kind === 'narration' ? '' : typeof l.speaker === 'string' ? l.speaker.trim() : '',
                         kind,
-                        text: typeof l.text === 'string' ? l.text.replace(/\r\n?/g, '\n').trim() : ''
+                        text: typeof l.text === 'string' ? l.text.replace(/\r\n?/g, '\n').trim() : '',
+                        ...(POS_SET.has(l.pos as string) ? { pos: l.pos as BubblePos } : {})
                     }
                 })
                 .filter((l) => l.text)
@@ -585,9 +722,29 @@ export function normalizeDraft(data: unknown, templates: PageTemplate[] = []): D
 
         const spec = sanitizeSpec(p.layout)
         const built = spec ? layoutSpecToShapes(spec) : null
-        if (built && built.rects.length === panels.length) {
-            return built.skews.some(Boolean) ? { rects: built.rects, skews: built.skews, panels } : { rects: built.rects, panels }
+        const shapes =
+            built && built.rects.length === panels.length
+                ? built
+                : { rects: resolveLayout(undefined, panels.length).rects, skews: [] as (PanelSkew | null)[] }
+        // 背景のコマ: ふつうのコマを手前の範囲へ縮めて寄せ、後ろに大きなコマを 1 つ敷く
+        const bd = (p.backdrop ?? {}) as { area?: unknown; scene?: unknown }
+        const geo = bd.area === 'top' || bd.area === 'bottom' || bd.area === 'full' ? BACKDROP_GEOMETRY[bd.area] : null
+        const f = geo?.front
+        const rects = f ? shapes.rects.map((r) => ({ ...r, x: f.x + r.x * f.w, y: f.y + r.y * f.h, w: r.w * f.w, h: r.h * f.h })) : shapes.rects
+        const skews = f
+            ? shapes.skews.map((k) => {
+                  if (!k) return null
+                  const m = k.axis === 'v' ? f.h : f.w
+                  return { ...k, tl: k.tl * m, tr: k.tr * m, br: k.br * m, bl: k.bl * m }
+              })
+            : shapes.skews
+        return {
+            rects,
+            ...(skews.some(Boolean) ? { skews } : {}),
+            panels,
+            ...(geo
+                ? { backdrop: { area: bd.area as BackdropArea, rect: geo.back, scene: typeof bd.scene === 'string' ? bd.scene.trim() : '' } }
+                : {})
         }
-        return { rects: resolveLayout(undefined, panels.length).rects, panels }
     })
 }

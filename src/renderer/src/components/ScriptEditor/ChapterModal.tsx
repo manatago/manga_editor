@@ -11,6 +11,7 @@ import {
     buildDraftSchema,
     buildDraftSystem,
     buildOutlinePrompt,
+    buildReviewPrompt,
     normalizeDraft,
     normalizeOutline,
     type DraftPage,
@@ -113,6 +114,8 @@ export const ChapterModal: React.FC<{ chapterId: string | null; onClose: () => v
         const before = pages.filter((p) => chapterIndexOf(p, chapters) < chapterIndex)
         const previousChapterLast = before.length > 0 ? pageContent(before[before.length - 1]) : undefined
         const done: DraftPage[] = []
+        /** AI が返したままのページ（見直しと、次の回の「直前のページ」に使う） */
+        let lastRaw: unknown
         let failure = ''
         try {
             for (let start = 0; start < filledOutline.length; start += DRAFT_CHUNK_SIZE) {
@@ -141,7 +144,37 @@ export const ChapterModal: React.FC<{ chapterId: string | null; onClose: () => v
                     break
                 }
                 // 頼んだページ数より多く返ってきたぶんは捨てる（次の回と重なるため）
-                const chunk = normalizeDraft(res.data, templates).slice(0, end - start)
+                let chunk = normalizeDraft(res.data, templates).slice(0, end - start)
+                const rawPages = ((res.data as { pages?: unknown[] } | null)?.pages ?? []).slice(0, end - start)
+                let chunkLast = rawPages[rawPages.length - 1]
+                // 見直し: AI 自身に点検させて、直した版に差し替える。失敗したりページ数が合わなければ元のまま使う
+                if (!chapter.skipReview && chunk.length > 0 && !cancelledRef.current) {
+                    setBusy({
+                        label: `見直しています（${start + 1}〜${end} / ${filledOutline.length} ページ）`,
+                        startedAt: Date.now()
+                    })
+                    const rev = await window.electron.storyDraftGenerate({
+                        system,
+                        prompt: buildReviewPrompt({
+                            story: chapter.story,
+                            outline: filledOutline,
+                            characters,
+                            start,
+                            end,
+                            pages: rawPages,
+                            previous: lastRaw
+                        }),
+                        schema
+                    })
+                    if (rev.ok) {
+                        const fixed = normalizeDraft(rev.data, templates)
+                        if (fixed.length === chunk.length) {
+                            chunk = fixed
+                            chunkLast = (rev.data as { pages?: unknown[] }).pages?.[fixed.length - 1]
+                        }
+                    }
+                }
+                lastRaw = chunkLast
                 if (chunk.length === 0) {
                     failure = 'コマ割りが空で返ってきました。'
                     break
@@ -357,6 +390,20 @@ export const ChapterModal: React.FC<{ chapterId: string | null; onClose: () => v
                             >
                                 中断
                             </button>
+                        )}
+                        {chapter.writer === 'ai' && (
+                            <label
+                                className="flex items-center gap-1.5 text-xs text-zinc-300"
+                                title="作ったあと、AI 自身にめくり・見せ場・視線の流れなどを点検させて直します。時間はおよそ 2 倍かかります"
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={!chapter.skipReview}
+                                    onChange={(e) => patch({ skipReview: e.target.checked ? undefined : true })}
+                                    disabled={disabled}
+                                />
+                                見直しもする
+                            </label>
                         )}
                         {chapter.writer === 'ai' && (
                             <button

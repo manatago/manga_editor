@@ -178,7 +178,7 @@ declare global {
                 | { moved: false; reason: 'missing' | 'invalid' | 'out-of-project' }
             >
             /** 翻訳シート(JSON)を保存ダイアログで書き出す。返り値は保存パス（キャンセル時 null） */
-            exportTranslationSheet: (defaultName: string, content: string) => Promise<string | null>
+            exportTranslationSheet: (defaultName: string, content: string, title?: string) => Promise<string | null>
             /** 翻訳シート(JSON)を選択して中身を返す（キャンセル時 null） */
             selectTranslationSheet: () => Promise<{ path: string; content: string } | null>
             /** 翻訳版プロジェクトを元プロジェクトの隣に生成（assets コピー＋翻訳済み manga.json）。返り値は新フォルダの絶対パス */

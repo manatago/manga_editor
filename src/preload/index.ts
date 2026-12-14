@@ -140,8 +140,8 @@ const api: Window['electron'] = {
         ipcRenderer.invoke('novelai:import-image', { projectPath, panelId, sourcePath }),
     novelaiDeleteGeneration: (projectPath: string, relativePath: string) =>
         ipcRenderer.invoke('novelai:delete-generation', { projectPath, relativePath }),
-    exportTranslationSheet: (defaultName: string, content: string) =>
-        ipcRenderer.invoke('export-translation-sheet', { defaultName, content }),
+    exportTranslationSheet: (defaultName: string, content: string, title?: string) =>
+        ipcRenderer.invoke('export-translation-sheet', { defaultName, content, title }),
     selectTranslationSheet: () => ipcRenderer.invoke('select-translation-sheet'),
     createLocalizedProject: (sourcePath: string, folderName: string, data: unknown) =>
         ipcRenderer.invoke('create-localized-project', { sourcePath, folderName, data }),

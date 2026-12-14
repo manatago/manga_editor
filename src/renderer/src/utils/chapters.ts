@@ -3,7 +3,7 @@
  * ページは pages に 1 本の並びで持つ（書き出し・ページ番号は従来どおり通し）。
  * 章は chapters の並び順が正で、ページは「章なし → 章 1 → 章 2 …」の順に必ずまとまって並ぶ。
  */
-import type { Bubble, Chapter, Page } from '../store/types'
+import type { Bubble, Chapter, Page, Panel } from '../store/types'
 import { kindOfBubble, type LineKind } from './script/lineKinds'
 
 /** ページが属する章の位置（章なし・存在しない章は -1） */
@@ -52,14 +52,16 @@ export function groupPagesByChapter(pages: Page[], chapters: Chapter[]): PageGro
 }
 
 /** 読む順（上→下、同じ段は右→左） */
-function readingOrder<T extends { x: number; y: number }>(items: T[], rowTolerance: number): T[] {
+export function readingOrder<T extends { x: number; y: number }>(items: T[], rowTolerance: number): T[] {
     return [...items].sort((a, b) => (Math.abs(a.y - b.y) > rowTolerance ? a.y - b.y : b.x - a.x))
 }
 
 export interface PageContent {
-    panels: { scene: string; protrude?: string[]; lines: { speaker: string; kind: LineKind; text: string }[] }[]
+    panels: { scene: string; protrude?: string[]; lines: { speaker: string; kind: LineKind; text: string; pos?: string }[] }[]
     /** 斜めの境目（台形のコマ）があるページ */
     tilted?: boolean
+    /** 後ろに敷いた背景のコマ */
+    backdrop?: { area: string; scene: string }
 }
 
 const EDGE_LABEL: Record<string, string> = { top: '上', right: '右', bottom: '下', left: '左' }
@@ -70,10 +72,25 @@ export function protrudePlanLabel(plan: string[] | undefined): string {
     return edges.length > 0 ? `【はみ出し：${edges.join('・')}】` : ''
 }
 
+/** 吹き出しがコマのどのあたりにあるか（上・中・下 × 右・中央・左）。AI が置き場所を引き継げるように渡す */
+export function bubblePosIn(panel: Panel, b: Bubble): string {
+    const fx = panel.width > 0 ? (b.x + b.width / 2 - panel.x) / panel.width : 0.5
+    const fy = panel.height > 0 ? (b.y + b.height / 2 - panel.y) / panel.height : 0.5
+    const v = fy < 0.36 ? 'top' : fy > 0.64 ? 'bottom' : 'middle'
+    const h = fx > 0.6 ? 'right' : fx < 0.4 ? 'left' : 'center'
+    // 中ほど・中央は置き場所の選択肢に無いので、近い方（右）へ寄せる
+    return v === 'middle' && h === 'center' ? 'middle-right' : `${v}-${h}`
+}
+
 /** いまのページの中身（絵のメモとセリフ）を、AI に渡す参考用の形で取り出す */
 export function pageContent(page: Page): PageContent {
-    const panels = readingOrder(page.panels, 60)
+    const back = page.panels.find((p) => p.backdrop)
+    const panels = readingOrder(
+        page.panels.filter((p) => !p.backdrop),
+        60
+    )
     return {
+        ...(back?.backdrop ? { backdrop: { area: back.backdrop, scene: back.sceneNote ?? '' } } : {}),
         ...(panels.some((p) => p.type === 'trapezoid-h' || p.type === 'trapezoid-v' || p.type === 'slanted') ? { tilted: true } : {}),
         panels: panels.map((panel) => ({
             scene: panel.sceneNote ?? '',
@@ -81,7 +98,7 @@ export function pageContent(page: Page): PageContent {
             lines: readingOrder(
                 page.bubbles.filter((b: Bubble) => b.panelId === panel.id),
                 40
-            ).map((b) => ({ speaker: b.scriptSpeaker ?? '', kind: kindOfBubble(b), text: b.text ?? '' }))
+            ).map((b) => ({ speaker: b.scriptSpeaker ?? '', kind: kindOfBubble(b), text: b.text ?? '', pos: bubblePosIn(panel, b) }))
         }))
     }
 }
@@ -109,7 +126,8 @@ export function normalizeChapters(input: unknown): Chapter[] {
             outline: Array.isArray(c.outline)
                 ? c.outline.map((o) => ({ summary: typeof o?.summary === 'string' ? o.summary : '' }))
                 : [],
-            revisionNote: typeof c.revisionNote === 'string' ? c.revisionNote : ''
+            revisionNote: typeof c.revisionNote === 'string' ? c.revisionNote : '',
+            ...(c.skipReview === true ? { skipReview: true } : {})
         })
     }
     return out

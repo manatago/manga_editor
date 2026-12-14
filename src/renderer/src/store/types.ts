@@ -78,6 +78,8 @@ export interface Panel {
     imageFlipX?: boolean
     /** 人物画像をコマ枠の外へはみ出させる（背景は枠内クリップのまま、切り抜き人物だけ枠上に再描画）。 */
     imageProtrude?: boolean
+    /** AI のラフ案が、ほかのコマの後ろに敷く背景として作ったコマ（時間の経過・場面転換用）。値は敷いた場所 */
+    backdrop?: 'top' | 'bottom' | 'full'
     /** AI のラフ案が「このコマは人物をはみ出させる」とした辺（予定の印。絵のメモと一緒に表示するだけ） */
     protrudePlan?: ('top' | 'right' | 'bottom' | 'left')[]
     /** はみ出し用の人物切り抜き（背景透過）。imagePath は元画像のまま枠内に残す。未設定時は imagePath で代用。 */
@@ -365,6 +367,8 @@ export interface Chapter {
     outline: { summary: string }[]
     /** 作り直すときの修正の指示 */
     revisionNote: string
+    /** 作ったあとの AI による見直しを省く（既定は見直しあり） */
+    skipReview?: boolean
 }
 
 export interface PageTemplate {

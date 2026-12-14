@@ -11,7 +11,7 @@ import { PANEL_PADDING, BUBBLE_GAP, resolvePanelRects, type Box } from '../scrip
 import { getBubbleAutoFitSafeRatio, layoutVerticalText } from '../../components/utils/bubbleTextLayout'
 import { isNarrationKind, propsForKind } from '../script/lineKinds'
 import { buildCharacterFontMap } from '../../data/fontFamilies'
-import type { DraftPage, PanelSkew } from './draft'
+import type { BubblePos, DraftPage, PanelSkew } from './draft'
 
 const PAGE_W = 840
 const PAGE_H = 1188
@@ -36,26 +36,43 @@ function fittedSize(b: Bubble): { width: number; height: number } {
 }
 
 /**
- * コマの中に吹き出しを読む順（右上から左へ、入りきらなければ下の段へ）で重ならないよう並べる。
+ * コマの中に吹き出しを置く。置き場所（pos）の指定があればそこへ、無ければ右上へ置き、
+ * 先に置いた吹き出しと重なるときは、指定の側から内側へ（入りきらなければ上下へ）ずらす。
+ * 指定がすべて無ければ「右上から左へ、入りきらなければ下の段へ」の並びになる。
  * コマに収まらないほど多いときは下へはみ出す（人が台本かキャンバスで直す）。
  */
-function flowBubblesInPanel(rect: Box, bubbles: Bubble[]): Bubble[] {
+function flowBubblesInPanel(rect: Box, bubbles: Bubble[], positions: (BubblePos | undefined)[] = []): Bubble[] {
     const left = rect.x + PANEL_PADDING
     const right = rect.x + rect.width - PANEL_PADDING
-    let cursorX = right
-    let rowY = rect.y + PANEL_PADDING
-    let rowH = 0
-    return bubbles.map((b) => {
-        const size = fittedSize(b)
-        if (cursorX - size.width < left && cursorX < right) {
-            cursorX = right
-            rowY += rowH + BUBBLE_GAP
-            rowH = 0
+    const top = rect.y + PANEL_PADDING
+    const bottom = rect.y + rect.height - PANEL_PADDING
+    const placed: Box[] = []
+    const hits = (a: Box, b: Box): boolean =>
+        a.x < b.x + b.width + BUBBLE_GAP && b.x < a.x + a.width + BUBBLE_GAP && a.y < b.y + b.height + BUBBLE_GAP && b.y < a.y + a.height + BUBBLE_GAP
+    return bubbles.map((b, i) => {
+        const { width, height } = fittedSize(b)
+        const [v, h] = (positions[i] ?? 'top-right').split('-')
+        const ax = h === 'left' ? left : h === 'center' ? (left + right - width) / 2 : right - width
+        const ay = v === 'bottom' ? bottom - height : v === 'middle' ? (top + bottom - height) / 2 : top
+        let x = Math.max(left, ax)
+        let y = Math.max(top, ay)
+        // 横に入らないときに逃がす向き。下寄せは上へ、それ以外は下へ（上へ逃がして枠を出たら下へ切り替える）
+        let up = v === 'bottom'
+        for (let n = 0; n < 60; n++) {
+            const hit = placed.find((p) => hits({ x, y, width, height }, p))
+            if (!hit) break
+            // 右寄せ・中央は左へ、左寄せは右へ逃がす
+            const nx = h === 'left' ? hit.x + hit.width + BUBBLE_GAP : hit.x - BUBBLE_GAP - width
+            if (nx >= left && nx + width <= right) {
+                x = nx
+                continue
+            }
+            x = Math.max(left, ax)
+            if (up && hit.y - BUBBLE_GAP - height < top) up = false
+            y = up ? hit.y - BUBBLE_GAP - height : hit.y + hit.height + BUBBLE_GAP
         }
-        const x = Math.max(left, cursorX - size.width)
-        cursorX = x - BUBBLE_GAP
-        rowH = Math.max(rowH, size.height)
-        return { ...b, ...size, x: Math.round(x), y: Math.round(rowY) }
+        placed.push({ x, y, width, height })
+        return { ...b, width, height, x: Math.round(x), y: Math.round(y) }
     })
 }
 
@@ -82,6 +99,25 @@ export function buildPagesFromDraft(
             : instantiate({ id: 'draft', name: '', category: '', rects: dp.rects }, PAGE_W, PAGE_H)
         const panels: Panel[] = []
         const bubbles: Bubble[] = []
+        // 背景のコマは配列の先頭（＝いちばん後ろ）に置く。その上にふつうのコマが重なる
+        if (dp.backdrop && !dp.template) {
+            const [r] = instantiate({ id: 'backdrop', name: '', category: '', rects: [dp.backdrop.rect] }, PAGE_W, PAGE_H)
+            panels.push(
+                createPanel({
+                    type: 'rect',
+                    x: r.x,
+                    y: r.y,
+                    width: r.width,
+                    height: r.height,
+                    slant: 0,
+                    offsetB: 0,
+                    offsetC: 0,
+                    offsetD: 0,
+                    backdrop: dp.backdrop.area,
+                    ...(dp.backdrop.scene ? { sceneNote: dp.backdrop.scene } : {})
+                })
+            )
+        }
         dp.panels.forEach((draftPanel, i) => {
             const rect = rects[i]
             const panel = createPanel({
@@ -123,7 +159,7 @@ export function buildPagesFromDraft(
                     ...(font ? { fontFamily: font } : {})
                 })
             })
-            bubbles.push(...flowBubblesInPanel(rect, inPanel))
+            bubbles.push(...flowBubblesInPanel(rect, inPanel, draftPanel.lines.map((l) => l.pos)))
         })
         return {
             id: newId('page'),

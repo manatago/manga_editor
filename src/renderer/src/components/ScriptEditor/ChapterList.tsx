@@ -1,5 +1,7 @@
 import React from 'react'
-import { Plus, Sparkles, PenLine, Settings2, ChevronUp, ChevronDown, Trash2 } from 'lucide-react'
+import { Plus, Sparkles, PenLine, Settings2, ChevronUp, ChevronDown, Trash2, FileJson } from 'lucide-react'
+import { buildChapterExport, chapterExportFileName } from '../../utils/storyDraft/exportChapter'
+import type { Chapter, Page } from '../../store/types'
 import { useMangaStore } from '../../store/useMangaStore'
 import { groupPagesByChapter } from '../../utils/chapters'
 
@@ -22,6 +24,20 @@ export const ChapterList: React.FC<{ onEdit: (chapterId: string) => void }> = ({
     const currentChapterId = pages.find((p) => p.id === currentPageId)?.chapterId
 
     const create = (writer: 'self' | 'ai'): void => onEdit(addChapter({ writer }))
+    /** 章のラフ（コマ割り・絵のメモ・セリフ）を、画像生成 AI などへ渡す JSON に書き出す */
+    const exportJson = async (chapter: Chapter | null, chapterPages: Page[]): Promise<void> => {
+        try {
+            const data = buildChapterExport(chapter, chapterPages, useMangaStore.getState().referenceCharacters)
+            const saved = await window.electron.exportTranslationSheet(
+                chapterExportFileName(chapter?.name ?? ''),
+                JSON.stringify(data, null, 2),
+                '章の JSON の保存先'
+            )
+            if (saved) await window.electron.showMessage({ title: 'JSON 書き出し', message: `${chapterPages.length} ページぶんを書き出しました:\n${saved}` })
+        } catch (e) {
+            await window.electron.showMessage({ type: 'error', message: 'JSON の書き出しに失敗しました:\n' + (e instanceof Error ? e.message : String(e)) })
+        }
+    }
 
     const remove = async (id: string, name: string, count: number): Promise<void> => {
         const index = chapters.findIndex((c) => c.id === id)
@@ -142,7 +158,17 @@ export const ChapterList: React.FC<{ onEdit: (chapterId: string) => void }> = ({
                                     </button>
                                 )}
                             </div>
-                            <div className="px-2 pb-2">
+                            <div className="px-2 pb-2 space-y-1">
+                                {g.pages.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => void exportJson(c, g.pages)}
+                                        className="w-full flex items-center gap-1 text-left text-[11px] px-1.5 py-1 rounded border border-zinc-700 hover:bg-zinc-800 text-zinc-300"
+                                        title="この章のコマ割り・絵のメモ・セリフを JSON に書き出します（画像生成 AI に渡す用）"
+                                    >
+                                        <FileJson size={12} /> JSON 書き出し
+                                    </button>
+                                )}
                                 {c ? (
                                     <button
                                         type="button"

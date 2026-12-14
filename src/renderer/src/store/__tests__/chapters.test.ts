@@ -181,7 +181,7 @@ describe('章', () => {
             }),
             { referenceCharacters: [] }
         )
-        expect(pageContent(p)).toEqual({
+        expect(pageContent(p)).toMatchObject({
             panels: [
                 { scene: '右のコマ', lines: [{ speaker: '花子', kind: 'speech', text: 'あ' }, { speaker: '', kind: 'narration', text: '朝' }] },
                 { scene: '左のコマ', lines: [] }

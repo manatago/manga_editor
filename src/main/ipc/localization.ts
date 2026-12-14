@@ -18,12 +18,12 @@ function isSafeFolderName(name: string): boolean {
 export function registerLocalizationHandlers(): void {
     // 翻訳シート(JSON)を保存ダイアログで書き出す
     ipcMain.handle('export-translation-sheet', async (_, payload: unknown) => {
-        const p = (payload ?? {}) as { defaultName?: unknown; content?: unknown }
+        const p = (payload ?? {}) as { defaultName?: unknown; content?: unknown; title?: unknown }
         const defaultName = typeof p.defaultName === 'string' ? p.defaultName : 'translation-sheet.json'
         const content = typeof p.content === 'string' ? p.content : ''
         const win = focusedWindow()
         const saveOpts = {
-            title: '翻訳シートの保存先',
+            title: typeof p.title === 'string' && p.title ? p.title : '翻訳シートの保存先',
             defaultPath: defaultName,
             filters: [{ name: 'JSON', extensions: ['json'] }]
         }
