@@ -37,6 +37,20 @@ export type GradientType = 'none' | 'linear' | 'radial'
 /** ページ／コマの背景トーン・画像のフィット */
 export type PageBackgroundImageFit = 'tile' | 'stretch'
 
+/** 同じ内容を、画像生成の系統ごとの書き方で持つ */
+export interface PromptPair {
+    /** imgcreate 用（Illustrious / NoobAI 系のタグ。キャラ LoRA 前提） */
+    imgcreate: string
+    /** NovelAI 用 */
+    novelai: string
+}
+
+export interface PanelImagePrompts {
+    background: PromptPair
+    /** 人物ごと（触れ合っている人物は「A＋B」でまとめる） */
+    characters: (PromptPair & { name: string })[]
+}
+
 export interface Panel {
     id: string
     type: PanelType
@@ -78,6 +92,8 @@ export interface Panel {
     imageFlipX?: boolean
     /** 人物画像をコマ枠の外へはみ出させる（背景は枠内クリップのまま、切り抜き人物だけ枠上に再描画）。 */
     imageProtrude?: boolean
+    /** このコマの画像を作るためのプロンプト（AI が絵のメモから作る。人物と背景は別々） */
+    imagePrompts?: PanelImagePrompts
     /** AI のラフ案が、ほかのコマの後ろに敷く背景として作ったコマ（時間の経過・場面転換用）。値は敷いた場所 */
     backdrop?: 'top' | 'bottom' | 'full'
     /** AI のラフ案が「このコマは人物をはみ出させる」とした辺（予定の印。絵のメモと一緒に表示するだけ） */

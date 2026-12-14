@@ -1,9 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { Plus, Trash2, FileText, ChevronLeft, ChevronRight, LayoutGrid, X, Sparkles, RefreshCw } from 'lucide-react'
+import { Plus, Trash2, FileText, ChevronLeft, ChevronRight, LayoutGrid, X, Sparkles, RefreshCw, ImageIcon } from 'lucide-react'
 import { useMangaStore } from '../../store/useMangaStore'
 import { ModeToggle } from '../ModeToggle'
 import { ChapterModal } from './ChapterModal'
 import { PageRedoModal } from './PageRedoModal'
+import { ImagePromptModal } from './ImagePromptModal'
+import { PanelImagePromptsView } from './PanelImagePromptsView'
 import { ChapterList } from './ChapterList'
 import type { Bubble, Panel, Page, PageTemplate } from '../../store/types'
 import { getPanelPoints } from '../utils/drawPaths'
@@ -421,6 +423,7 @@ const PanelBlock: React.FC<{ panel: Panel; index: number; page: Page }> = ({ pan
                         {protrudePlanLabel(panel.protrudePlan)}
                     </div>
                 ) : null}
+                <PanelImagePromptsView panel={panel} onChange={(next) => updatePanel(panel.id, { imagePrompts: next })} />
             </div>
             <div className="p-1.5 space-y-1">
                 {lines.length === 0 ? (
@@ -449,6 +452,8 @@ export const ScriptEditor: React.FC = () => {
     const [editingChapterId, setEditingChapterId] = useState<string | null>(null)
     /** AI に作り直させるページ */
     const [redoPageId, setRedoPageId] = useState<string | null>(null)
+    /** 画像プロンプトを作るページ */
+    const [promptPageId, setPromptPageId] = useState<string | null>(null)
 
     const currentIndex = pages.findIndex((p) => p.id === currentPageId)
     const page = currentIndex >= 0 ? pages[currentIndex] : undefined
@@ -538,6 +543,16 @@ export const ScriptEditor: React.FC = () => {
                     </button>
                 )}
                 {page && (
+                    <button
+                        type="button"
+                        onClick={() => setPromptPageId(page.id)}
+                        className="flex items-center gap-1 text-xs px-2 py-1 rounded hover:bg-zinc-800 text-indigo-300"
+                        title="各コマの絵のメモから、画像を作るためのプロンプト（人物・背景を別々に。imgcreate 用と NovelAI 用）を作ります"
+                    >
+                        <ImageIcon size={14} /> 画像プロンプト
+                    </button>
+                )}
+                {page && (
                     <div className="ml-4">
                         <LayoutPicker current={page.layoutName} templates={templates} onPick={setPageLayout} />
                     </div>
@@ -580,6 +595,7 @@ export const ScriptEditor: React.FC = () => {
             </div>
             <ChapterModal chapterId={editingChapterId} onClose={() => setEditingChapterId(null)} />
             <PageRedoModal pageId={redoPageId} onClose={() => setRedoPageId(null)} />
+            <ImagePromptModal pageId={promptPageId} onClose={() => setPromptPageId(null)} />
         </div>
     )
 }

@@ -1,6 +1,6 @@
 import { StateCreator } from 'zustand'
 import type { MangaState } from '../useMangaStore'
-import type { Chapter, Page } from '../types'
+import type { Chapter, Page, PanelImagePrompts } from '../types'
 import { newId, saveHistory } from '../helpers'
 import { arrangePages } from '../../utils/chapters'
 
@@ -27,6 +27,8 @@ export interface ChapterSlice {
      * それまでのページは消さずに保管へ移すので、あとで復元できる。
      */
     replaceChapterPages: (chapterId: string, newPages: Page[]) => void
+    /** 複数のコマに、画像プロンプトをまとめて入れる（どのページのコマでもよい。元に戻すは 1 回ぶん） */
+    setPanelImagePrompts: (byPanelId: Map<string, PanelImagePrompts>) => void
     /** 1 ページだけを新しいページに入れ替える（位置・章・番号はそのまま。古いページは保管へ移す） */
     replacePage: (pageId: string, newPage: Page) => void
 }
@@ -163,6 +165,20 @@ export const createChapterSlice: StateCreator<MangaState, [], [], ChapterSlice> 
                 selectedPanelId: null,
                 selectedBubbleId: null,
                 selectedMaterialId: null
+            }
+        }),
+
+    setPanelImagePrompts: (byPanelId) =>
+        set((state) => {
+            if (byPanelId.size === 0) return state
+            return {
+                ...state,
+                ...saveHistory(state),
+                pages: state.pages.map((page) =>
+                    page.panels.some((p) => byPanelId.has(p.id))
+                        ? { ...page, panels: page.panels.map((p) => (byPanelId.has(p.id) ? { ...p, imagePrompts: byPanelId.get(p.id) } : p)) }
+                        : page
+                )
             }
         }),
 

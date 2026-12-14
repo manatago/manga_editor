@@ -1,4 +1,5 @@
 import { pageContent } from '../../chapters'
+import { buildImagePromptRequest, collectPanels, normalizeImagePrompts } from '../imagePrompts'
 import { buildChapterExport, chapterExportFileName } from '../exportChapter'
 import { describe, it, expect, beforeEach } from 'vitest'
 import { kindOfBubble } from '../../script/lineKinds'
@@ -493,5 +494,50 @@ describe('章の JSON 書き出し', () => {
         expect(buildChapterExport(null, [page], []).chapter.name).toBe('章なし')
         expect(chapterExportFileName('第1章: 出会い/前編')).toBe('第1章_出会い_前編_rough.json')
         expect(chapterExportFileName('')).toBe('章なし_rough.json')
+    })
+})
+
+describe('画像プロンプト', () => {
+    const [page] = buildPagesFromDraft(
+        normalizeDraft({
+            pages: [
+                {
+                    layout: { split: 'rows', bands: [{ size: 1, cells: [1, 1], tilt: 0, cellTilt: 0 }] },
+                    backdrop: { area: 'top', scene: '背景: 朝の街' },
+                    panels: [
+                        { scene: '構図: アップ\n人物: 花子が怒る\n背景: 教室', protrude: [], lines: [{ speaker: '花子', kind: 'shout', text: 'おい', pos: 'top-right' }] },
+                        { scene: '', protrude: [], lines: [] }
+                    ]
+                }
+            ]
+        }),
+        { referenceCharacters: [] }
+    )
+
+    it('絵のメモのあるコマだけを、背景のコマ → 読む順で集める', () => {
+        const [c] = collectPanels([page])
+        expect(c.refs.map((r) => r.key)).toEqual(['1-1', '1-2'])
+        expect(c.refs[0].panelId).toBe(page.panels[0].id)
+        expect(c.items[0]).toMatchObject({ key: '1-1', scene: '背景: 朝の街' })
+        expect(c.items[1]).toMatchObject({ key: '1-2', lines: ['花子「おい」'] })
+        const req = buildImagePromptRequest(c.items, [{ id: 'c', name: '花子', positivePrompt: '', negativePrompt: '', images: [], gender: 'female' }])
+        expect(req).toContain('- 花子（女）: 登録あり')
+        expect(req).toContain('上の 2 コマぶん')
+        // 作ってあるコマを飛ばす
+        const done = { ...page, panels: page.panels.map((p, i) => (i === 0 ? { ...p, imagePrompts: { background: { imgcreate: 'a', novelai: 'b' }, characters: [] } } : p)) }
+        expect(collectPanels([done], { onlyMissing: true })[0].refs.map((r) => r.key)).toEqual(['1-2'])
+    })
+
+    it('返答を整える（空のものは捨て、改行は詰める）', () => {
+        const m = normalizeImagePrompts({
+            panels: [
+                { key: '1-1', background: { imgcreate: 'no humans,\n scenery', novelai: 'no humans' }, characters: [{ name: '花子', imgcreate: 'upper body', novelai: '1girl, solo' }, { name: '', imgcreate: '', novelai: '' }] },
+                { key: '1-2', background: {}, characters: [] },
+                { background: { imgcreate: 'x', novelai: 'y' }, characters: [] }
+            ]
+        })
+        expect([...m.keys()]).toEqual(['1-1'])
+        expect(m.get('1-1')).toEqual({ background: { imgcreate: 'no humans, scenery', novelai: 'no humans' }, characters: [{ name: '花子', imgcreate: 'upper body', novelai: '1girl, solo' }] })
+        expect(normalizeImagePrompts(null).size).toBe(0)
     })
 })

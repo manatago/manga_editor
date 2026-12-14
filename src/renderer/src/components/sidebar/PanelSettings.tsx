@@ -9,6 +9,7 @@ import { ALL_EDGES, type ProtrudeEdge } from '../../utils/ora/protrudeClip'
 import { SliderField } from './SliderField'
 import { setPanelImage } from '../../store/panelImage'
 import { protrudePlanLabel } from '../../utils/chapters'
+import { PanelImagePromptsView } from '../ScriptEditor/PanelImagePromptsView'
 
 const SECTION_TITLE_CLASS = 'text-xs font-bold text-zinc-100 tracking-wide bg-zinc-800/70 border border-zinc-700 rounded-md px-2 py-1 inline-block'
 
@@ -124,6 +125,9 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
                         </button>
                     </div>
                 ) : null}
+                <div className="mt-2">
+                    <PanelImagePromptsView panel={panel} onChange={(next) => updatePanel(panel.id, { imagePrompts: next })} />
+                </div>
             </div>
             <div>
                 <div className="flex items-center justify-between mb-4">

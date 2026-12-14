@@ -2,7 +2,7 @@
  * 章のラフ（コマ割り・絵のメモ・セリフ）を、画像生成 AI などへ渡すための JSON にする。
  * 保存用の manga.json と違い、絵を描くのに要る情報だけを、読みやすい形と単位（ページに対する ％）で並べる。
  */
-import type { Chapter, Page, Panel, ReferenceCharacter } from '../../store/types'
+import type { Chapter, Page, Panel, PanelImagePrompts, ReferenceCharacter } from '../../store/types'
 import { getPanelPoints } from '../../components/utils/drawPaths'
 import { bubblePosIn, readingOrder } from '../chapters'
 import { kindOfBubble } from '../script/lineKinds'
@@ -28,6 +28,7 @@ export interface ChapterExport {
             corners?: [number, number][]
             scene: string
             protrude?: string[]
+            prompts?: PanelImagePrompts
             lines: { speaker: string; kind: string; text: string; pos: string }[]
         }[]
     }[]
@@ -39,6 +40,7 @@ const GUIDE = [
     'corners があるコマは長方形ではない（台形）。左上・右上・右下・左下の順の頂点（％）。',
     'order はページ内の読む順（1 から）。behind が true のコマは、ほかのコマの後ろに敷く背景のコマ（order は 0）。',
     'scene はそのコマに描く絵（構図・人物・背景）。protrude は、人物がコマの枠を越えてはみ出す辺。',
+    'prompts は、そのコマの画像を作るためのプロンプト（人物ごと・背景。imgcreate 用と novelai 用）。',
     'lines はそのコマの吹き出し（読む順）。pos はコマの中の置き場所、kind は吹き出しの種類。'
 ]
 
@@ -58,6 +60,7 @@ function panelEntry(panel: Panel, page: Page, order: number): ChapterExport['pag
         ...(panel.type !== 'rect' && corners.length >= 3 ? { corners } : {}),
         scene: panel.sceneNote ?? '',
         ...(panel.protrudePlan?.length ? { protrude: panel.protrudePlan } : {}),
+        ...(panel.imagePrompts ? { prompts: panel.imagePrompts } : {}),
         lines: readingOrder(
             page.bubbles.filter((b) => b.panelId === panel.id),
             40
