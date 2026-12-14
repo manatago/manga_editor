@@ -1,11 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { Plus, Trash2, FileText, ChevronLeft, ChevronRight, LayoutGrid, X } from 'lucide-react'
+import { Plus, Trash2, FileText, ChevronLeft, ChevronRight, LayoutGrid, X, Sparkles, RefreshCw } from 'lucide-react'
 import { useMangaStore } from '../../store/useMangaStore'
 import { ModeToggle } from '../ModeToggle'
+import { ChapterModal } from './ChapterModal'
+import { PageRedoModal } from './PageRedoModal'
+import { ChapterList } from './ChapterList'
 import type { Bubble, Panel, Page, PageTemplate } from '../../store/types'
 import { getPanelPoints } from '../utils/drawPaths'
 import { LAYOUT_PRESETS, type LayoutPreset } from '../../data/layoutPresets'
 import { LINE_KIND_ORDER, LINE_KIND_LABELS, kindOfBubble } from '../../utils/script/lineKinds'
+import { protrudePlanLabel } from '../../utils/chapters'
 
 const DEFAULT_PAGE_W = 840
 const DEFAULT_PAGE_H = 1188
@@ -379,6 +383,7 @@ const LineRow: React.FC<{ bubble: Bubble }> = ({ bubble }) => {
 const PanelBlock: React.FC<{ panel: Panel; index: number; page: Page }> = ({ panel, index, page }) => {
     const addLine = useMangaStore((s) => s.addLine)
     const removePanelFromPage = useMangaStore((s) => s.removePanelFromPage)
+    const updatePanel = useMangaStore((s) => s.updatePanel)
     const lines = readingOrder(page.bubbles.filter((b) => b.panelId === panel.id))
 
     return (
@@ -403,6 +408,20 @@ const PanelBlock: React.FC<{ panel: Panel; index: number; page: Page }> = ({ pan
                     </button>
                 </div>
             </div>
+            <div className="px-1.5 pt-1.5">
+                <textarea
+                    value={panel.sceneNote ?? ''}
+                    onChange={(e) => updatePanel(panel.id, { sceneNote: e.target.value || undefined })}
+                    rows={3}
+                    placeholder="絵のメモ（構図・人物・背景）"
+                    className="w-full bg-zinc-900/60 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-300 resize-y"
+                />
+                {panel.protrudePlan?.length ? (
+                    <div className="text-[11px] text-indigo-300 px-1" title="人物をコマの枠からはみ出させる予定の辺">
+                        {protrudePlanLabel(panel.protrudePlan)}
+                    </div>
+                ) : null}
+            </div>
             <div className="p-1.5 space-y-1">
                 {lines.length === 0 ? (
                     <div className="text-[11px] text-zinc-600 px-2 py-1">セリフがありません</div>
@@ -424,6 +443,12 @@ export const ScriptEditor: React.FC = () => {
     const setPageLayout = useMangaStore((s) => s.setPageLayout)
     const addPanelToPage = useMangaStore((s) => s.addPanelToPage)
     const addPage = useMangaStore((s) => s.addPage)
+    const chapters = useMangaStore((s) => s.chapters)
+    const setPageChapter = useMangaStore((s) => s.setPageChapter)
+    /** 設定を開いている章 */
+    const [editingChapterId, setEditingChapterId] = useState<string | null>(null)
+    /** AI に作り直させるページ */
+    const [redoPageId, setRedoPageId] = useState<string | null>(null)
 
     const currentIndex = pages.findIndex((p) => p.id === currentPageId)
     const page = currentIndex >= 0 ? pages[currentIndex] : undefined
@@ -475,6 +500,43 @@ export const ScriptEditor: React.FC = () => {
                 >
                     <Plus size={14} /> ページ
                 </button>
+                {page && chapters.length > 0 && (
+                    <label className="flex items-center gap-1.5 text-xs text-zinc-400" title="このページが入る章">
+                        章
+                        <select
+                            value={page.chapterId ?? ''}
+                            onChange={(e) => setPageChapter(page.id, e.target.value || null)}
+                            className="max-w-40 bg-zinc-900 border border-zinc-700 rounded px-1 py-1 text-xs text-zinc-200"
+                        >
+                            <option value="">（章なし）</option>
+                            {chapters.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                    {c.name || '（名前なし）'}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+                {page?.chapterId && chapters.some((c) => c.id === page.chapterId) && (
+                    <button
+                        type="button"
+                        onClick={() => setEditingChapterId(page.chapterId ?? null)}
+                        className="flex items-center gap-1 text-xs px-2 py-1 rounded hover:bg-zinc-800 text-indigo-300"
+                        title="この章の内容（AIへの依頼文）・ページ数・ページ割りを開く。ここから章を作り直せます"
+                    >
+                        <Sparkles size={14} /> 章の内容・作り直し
+                    </button>
+                )}
+                {page && (
+                    <button
+                        type="button"
+                        onClick={() => setRedoPageId(page.id)}
+                        className="flex items-center gap-1 text-xs px-2 py-1 rounded hover:bg-zinc-800 text-indigo-300"
+                        title="このページだけを AI に作り直させます。ページごとに修正の指示を書けます"
+                    >
+                        <RefreshCw size={14} /> このページを作り直す
+                    </button>
+                )}
                 {page && (
                     <div className="ml-4">
                         <LayoutPicker current={page.layoutName} templates={templates} onPick={setPageLayout} />
@@ -483,12 +545,14 @@ export const ScriptEditor: React.FC = () => {
             </div>
 
             {/* 本体 */}
+            <div className="flex-1 min-h-0 flex">
+            <ChapterList onEdit={setEditingChapterId} />
             {!page ? (
-                <div className="flex-1 flex items-center justify-center text-zinc-600 text-sm">
-                    ページがありません。まず左のページ一覧でページを追加してください。
+                <div className="flex-1 flex items-center justify-center text-zinc-600 text-sm px-6 text-center">
+                    ページがありません。左で章を作って AI に任せるか、「＋ ページ」で追加してください。
                 </div>
             ) : (
-                <div className="flex-1 min-h-0 flex">
+                <div className="flex-1 min-w-0 min-h-0 flex">
                     {/* 左: 構造ツリー */}
                     <div className="w-1/2 min-w-0 flex flex-col border-r border-zinc-800">
                         <div className="flex-1 min-h-0 overflow-auto manga-scrollbar p-3 space-y-2">
@@ -513,6 +577,9 @@ export const ScriptEditor: React.FC = () => {
                     </div>
                 </div>
             )}
+            </div>
+            <ChapterModal chapterId={editingChapterId} onClose={() => setEditingChapterId(null)} />
+            <PageRedoModal pageId={redoPageId} onClose={() => setRedoPageId(null)} />
         </div>
     )
 }

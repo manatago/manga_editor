@@ -78,6 +78,8 @@ export interface Panel {
     imageFlipX?: boolean
     /** 人物画像をコマ枠の外へはみ出させる（背景は枠内クリップのまま、切り抜き人物だけ枠上に再描画）。 */
     imageProtrude?: boolean
+    /** AI のラフ案が「このコマは人物をはみ出させる」とした辺（予定の印。絵のメモと一緒に表示するだけ） */
+    protrudePlan?: ('top' | 'right' | 'bottom' | 'left')[]
     /** はみ出し用の人物切り抜き（背景透過）。imagePath は元画像のまま枠内に残す。未設定時は imagePath で代用。 */
     protrudeImagePath?: string
     /** はみ出し時、コマ内に残る背景（元画像）の不透明度 0..1（既定 1）。下げると背景が薄くなる。 */
@@ -173,6 +175,8 @@ export interface Panel {
     fgToneFadeStrength?: number
     /** NovelAI 生成用の入力保存（コマ単位） */
     novelai?: NovelAIPanelConfig
+    /** このコマに描く内容のメモ（構図・人物・表情・背景）。台本モードで編集し、作画の指示に使う */
+    sceneNote?: string
     /** 構造化台本から生成されたコマの逆リンク用キー（第2弾の台本連動で使う） */
     scriptPanelKey?: string
 }
@@ -336,6 +340,31 @@ export interface Page {
     archivedAt?: number
     /** このページに適用したコマ割りレイアウト名（構造化エディタで保持） */
     layoutName?: string
+    /** 所属する章の id（未設定＝章なし） */
+    chapterId?: string
+    /** このページだけを AI に作り直させるときの修正の指示（次に直すときのために残す） */
+    revisionNote?: string
+}
+
+/** 章を誰が書くか。self=作者が自分で書く / ai=AIラフ案に任せる */
+export type ChapterWriter = 'self' | 'ai'
+
+/**
+ * 章。ページは pages に 1 本の並びで持ち、章は「どのページがどの章か」と
+ * AIラフ案を作り直すための依頼内容（内容・ページ割り）を持つ。
+ */
+export interface Chapter {
+    id: string
+    name: string
+    writer: ChapterWriter
+    /** 章の内容（AI への依頼文。自分で書く章では、他の章を作るときの参考になるあらすじ） */
+    story: string
+    /** AI に作らせるページ数 */
+    pageCount: number
+    /** 直近のページ割り（1 要素＝1 ページ） */
+    outline: { summary: string }[]
+    /** 作り直すときの修正の指示 */
+    revisionNote: string
 }
 
 export interface PageTemplate {
@@ -388,4 +417,6 @@ export interface MangaProjectData {
     backgroundLibrary?: BackgroundLibraryImage[]
     /** 作品全体の原稿メモ */
     manuscript?: string
+    /** 章の一覧（並び順どおり） */
+    chapters?: Chapter[]
 }

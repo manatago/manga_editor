@@ -2,6 +2,7 @@ import { StateCreator } from 'zustand'
 import type { MangaState } from '../useMangaStore'
 import type { Page, Panel } from '../types'
 import { historyKey, newId, saveHistory } from '../helpers'
+import { arrangePages, chapterIndexOf } from '../../utils/chapters'
 
 export interface SelectPageOptions {
     /** 一括エクスポート等でページを素早く切り替えるとき true（毎回の saveProject を省略） */
@@ -87,10 +88,13 @@ export const createPageSlice: StateCreator<MangaState, [], [], PageSlice> = (set
             backgroundColor: '#ffffff',
             backgroundOpacity: 1
         }
+        // 章があるときは、いま見ているページと同じ章の最後に入れる
+        const currentChapterId = state.pages.find((p) => p.id === state.currentPageId)?.chapterId
+        const placed: Page = currentChapterId ? { ...newPage, chapterId: currentChapterId } : newPage
         return {
             ...state,
             ...history,
-            pages: [...state.pages, newPage],
+            pages: arrangePages([...state.pages, placed], state.chapters),
             currentPageId: newPage.id,
             selectedPanelId: null,
             selectedBubbleId: null,
@@ -150,10 +154,8 @@ export const createPageSlice: StateCreator<MangaState, [], [], PageSlice> = (set
         const { archivedAt: _archivedAt, ...rest } = archived
         const restored: Page = { ...rest, id: restoredId }
 
-        const newPages = [...state.pages, restored].map((p, i) => ({
-            ...p,
-            name: String(i + 1).padStart(3, '0')
-        }))
+        // 元の章が残っていればその章の最後へ、無ければ章なしへ戻る
+        const newPages = arrangePages([...state.pages, restored], state.chapters)
 
         return {
             ...state,
@@ -209,18 +211,31 @@ export const createPageSlice: StateCreator<MangaState, [], [], PageSlice> = (set
         const index = state.pages.findIndex((p) => p.id === id)
         if (index === -1) return state
 
-        const newPages = [...state.pages]
+        const chapters = state.chapters
+        const page = state.pages[index]
         const targetIndex = direction === 'up' ? index - 1 : index + 1
-        if (targetIndex < 0 || targetIndex >= newPages.length) return state
+        const neighbor = state.pages[targetIndex]
+        const myChapter = chapterIndexOf(page, chapters)
 
-        const [movedPage] = newPages.splice(index, 1)
-        newPages.splice(targetIndex, 0, movedPage)
+        let newPages: Page[]
+        if (neighbor && chapterIndexOf(neighbor, chapters) === myChapter) {
+            // 同じ章の中での入れ替え
+            newPages = [...state.pages]
+            newPages.splice(index, 1)
+            newPages.splice(targetIndex, 0, page)
+        } else {
+            // 章の端: 並びは変えず、隣の章へ移す（前へ＝前の章の最後、後ろへ＝次の章の最初）
+            const nextChapter = direction === 'up' ? myChapter - 1 : myChapter + 1
+            if (nextChapter < -1 || nextChapter >= chapters.length) return state
+            const { chapterId: _chapterId, ...rest } = page
+            const moved = (nextChapter === -1 ? rest : { ...rest, chapterId: chapters[nextChapter].id }) as Page
+            const others = state.pages.filter((p) => p.id !== id)
+            // 前の章へは末尾に、次の章へは先頭に入るよう、並べ直す前の位置を決める
+            newPages = direction === 'up' ? [...others, moved] : [moved, ...others]
+        }
 
         const history = saveHistory(state)
-        const normalizedPages = newPages.map((p, i) => ({
-            ...p,
-            name: String(i + 1).padStart(3, '0')
-        }))
+        const normalizedPages = arrangePages(newPages, chapters)
 
         return { ...state, ...history, pages: normalizedPages }
     })

@@ -13,6 +13,7 @@ import { registerNovelAIHandlers } from './ipc/novelai'
 import { registerLocalizationHandlers } from './ipc/localization'
 import { registerGitHandlers } from './ipc/git'
 import { registerReferencePagesHandlers } from './ipc/referencePages'
+import { registerStoryDraftHandlers } from './ipc/storyDraft'
 import { canvasZoomCommandFor } from './canvasZoomKeys'
 
 // Add this for renderer logs to terminal
@@ -99,6 +100,7 @@ app.whenReady().then(() => {
     registerLocalizationHandlers()
     registerGitHandlers()
     registerReferencePagesHandlers()
+    registerStoryDraftHandlers()
 
     app.on('activate', function () {
         if (BrowserWindow.getAllWindows().length === 0) createWindow()

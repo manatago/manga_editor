@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react'
-import { Stage, Layer, Group, Rect, Line, Transformer } from 'react-konva'
+import { Stage, Layer, Group, Rect, Line, Text, Transformer } from 'react-konva'
 import Konva from 'konva'
 import { useMangaStore } from '../store/useMangaStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -21,6 +21,7 @@ import { useTransformers } from './Canvas/useTransformers'
 import { PageBackground } from './Canvas/PageBackground'
 import { CanvasTransformers } from './Canvas/CanvasTransformers'
 import { PanelSelectionHandles } from './PanelSelectionHandles'
+import { protrudePlanLabel } from '../utils/chapters'
 
 const Canvas: React.FC<{ stageRef: React.RefObject<Konva.Stage | null> }> = ({ stageRef }) => {
     const {
@@ -364,6 +365,27 @@ const Canvas: React.FC<{ stageRef: React.RefObject<Konva.Stage | null> }> = ({ s
                                             renderPass="interaction"
                                         />
                                     ))}
+                                </Group>
+                                {/* 絵のメモ: まだ画像の無いコマに、描く内容を薄く表示する（作業用。書き出しには出ない） */}
+                                <Group listening={false}>
+                                    {panels
+                                        .filter((p) => (p.sceneNote || p.protrudePlan?.length) && !p.imagePath)
+                                        .map((p) => (
+                                            <Text
+                                                key={`scene-note-${p.id}`}
+                                                x={p.x + 12}
+                                                y={p.y + 12}
+                                                width={Math.max(20, p.width - 24)}
+                                                height={Math.max(20, p.height - 24)}
+                                                text={[p.sceneNote, protrudePlanLabel(p.protrudePlan)].filter(Boolean).join('\n')}
+                                                fontSize={13}
+                                                lineHeight={1.4}
+                                                fill="#64748b"
+                                                verticalAlign="bottom"
+                                                wrap="char"
+                                                ellipsis
+                                            />
+                                        ))}
                                 </Group>
                                 <Group>
                                     {bubbles.map((b) => {

@@ -5,7 +5,7 @@ export const AUTO_SAVE_DEBOUNCE_MS = 1000
 
 /** これらのいずれかが変わったら自動保存する（参照比較） */
 const watched = (s: MangaState) =>
-    [s.pages, s.archivedPages, s.currentProjectPath, s.referenceCharacters, s.backgroundLibrary, s.manuscript] as const
+    [s.pages, s.archivedPages, s.currentProjectPath, s.referenceCharacters, s.backgroundLibrary, s.manuscript, s.chapters] as const
 
 /**
  * 自動保存（編集から 1 秒デバウンス）と、終了直前の同期 flush。
@@ -27,7 +27,7 @@ export const useAutoSave = (): void => {
             if (next.every((v, i) => v === prev[i])) return
             prev = next
             clear()
-            if (state.currentProjectPath && (state.pages.length > 0 || state.archivedPages.length > 0)) {
+            if (state.currentProjectPath && (state.pages.length > 0 || state.archivedPages.length > 0 || state.chapters.length > 0)) {
                 timer = window.setTimeout(() => {
                     timer = null
                     useMangaStore.getState().saveProject()

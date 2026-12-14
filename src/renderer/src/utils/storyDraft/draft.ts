@@ -1,0 +1,593 @@
+/**
+ * ストーリーの大枠 → ページ割り → コマ割りとセリフ、の「ラフ案」の型・依頼文・検証。
+ *
+ * AI には座標を書かせず、既存のレイアウト（プリセット）と種別から選ばせるだけにする。
+ * 実際のページ（Page/Panel/Bubble）への展開は buildPages.ts が既存の配置計算で行う。
+ */
+import { resolveLayout, type NormRect } from '../../data/layoutPresets'
+import type { PageTemplate } from '../../store/types'
+import { LINE_KIND_ORDER, LINE_KIND_LABELS, type LineKind } from '../script/lineKinds'
+
+/** 第1段階: ページ割り（何ページ目で何が起きるか） */
+export interface OutlinePage {
+    summary: string
+}
+
+export interface DraftLine {
+    speaker: string
+    kind: LineKind
+    text: string
+}
+
+export type ProtrudeEdge = 'top' | 'right' | 'bottom' | 'left'
+export const PROTRUDE_EDGES: ProtrudeEdge[] = ['top', 'right', 'bottom', 'left']
+
+export interface DraftPanel {
+    /** このコマに描く内容のメモ */
+    scene: string
+    lines: DraftLine[]
+    /** 人物がコマの枠を越えてはみ出す辺（はみ出さないコマは無し） */
+    protrude?: ProtrudeEdge[]
+}
+
+/**
+ * 斜めの境目によるコマの四隅のずれ（ページの有効範囲に対する割合）。
+ * axis='v' は上下の辺が斜め（四隅が縦にずれる）、'h' は左右の辺が斜め（四隅が横にずれる）。
+ */
+export interface PanelSkew {
+    axis: 'h' | 'v'
+    tl: number
+    tr: number
+    br: number
+    bl: number
+}
+
+/** 第2段階: 1ページぶんのコマ割りとセリフ */
+export interface DraftPage {
+    /** コマの位置と大きさ（ページに対する 0..1 の割合・読む順）。template があるときは使わない */
+    rects: NormRect[]
+    /** 斜めの境目があるコマのずれ（rects と同じ並び。長方形のままのコマは null） */
+    skews?: (PanelSkew | null)[]
+    /** 自作テンプレートを使う場合の名前 */
+    template?: string
+    panels: DraftPanel[]
+}
+
+/** AI が返すコマ割りの指定。ページを「段」か「列」に切り、それぞれをさらにコマに切る */
+export interface LayoutSpec {
+    /** rows=横に切って段を上から並べる / columns=縦に切って列を右から並べる */
+    split: 'rows' | 'columns'
+    /** 段（または列）。size は大きさの比、cells はその中のコマの大きさの比（コマの数ぶん） */
+    bands: LayoutBand[]
+}
+
+export interface LayoutBand {
+    size: number
+    cells: number[]
+    /** この段（列）と次の段（列）の境目の傾き。-3..3、0 はまっすぐ */
+    tilt?: number
+    /** この段（列）の中のコマ同士の境目の傾き。-3..3、0 はまっすぐ */
+    cellTilt?: number
+}
+
+/** 傾き 1 段階ぶんの、境目の両端のずれの合計（ページの辺に対する割合） */
+export const TILT_STEP = 0.035
+export const MAX_TILT = 3
+
+export const MAX_BANDS = 5
+export const MAX_CELLS = 4
+export const MAX_PANELS_PER_PAGE = 8
+
+export interface DraftCharacter {
+    name: string
+    gender?: string
+}
+
+/** 作品の中でのこの章の位置づけ（他の章のあらすじ）。章単位で作るときに渡す */
+export interface WorkContext {
+    /** 作品の全章（並び順どおり） */
+    chapters: { name: string; story: string; writer: 'self' | 'ai' }[]
+    /** 今回作る章の位置（0 始まり） */
+    targetIndex: number
+}
+
+function describeWork(work: WorkContext | undefined): string {
+    if (!work || work.chapters.length <= 1) return ''
+    const rows = work.chapters
+        .map((c, i) => {
+            const mark = i === work.targetIndex ? '【今回作る章】' : ''
+            const body = c.story.trim() ? c.story.trim() : '（内容は未記入）'
+            return `## ${i + 1}. ${c.name}${mark}\n${i === work.targetIndex ? '（下の「この章の内容」を参照）' : body}`
+        })
+        .join('\n\n')
+    return `# 作品全体の章立て（参考）
+今回作るのは【今回作る章】だけです。他の章の出来事は描かず、前後の章と話がつながるようにします。
+${rows}
+
+`
+}
+
+/** 1回の依頼で作るページ数（長い話は分けて作り、進み具合を見せる） */
+export const DRAFT_CHUNK_SIZE = 8
+export const MAX_DRAFT_PAGES = 60
+
+export const OUTLINE_SCHEMA = {
+    type: 'object',
+    properties: {
+        pages: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: { summary: { type: 'string' } },
+                required: ['summary'],
+                additionalProperties: false
+            }
+        }
+    },
+    required: ['pages'],
+    additionalProperties: false
+} as const
+
+export function buildDraftSchema(templateNames: string[] = []): unknown {
+    const pageProps: Record<string, unknown> = {
+        layout: {
+            type: 'object',
+            properties: {
+                split: { type: 'string', enum: ['rows', 'columns'] },
+                bands: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        properties: {
+                            size: { type: 'number' },
+                            cells: { type: 'array', items: { type: 'number' } },
+                            tilt: { type: 'integer', enum: [-3, -2, -1, 0, 1, 2, 3] },
+                            cellTilt: { type: 'integer', enum: [-3, -2, -1, 0, 1, 2, 3] }
+                        },
+                        required: ['size', 'cells', 'tilt', 'cellTilt'],
+                        additionalProperties: false
+                    }
+                }
+            },
+            required: ['split', 'bands'],
+            additionalProperties: false
+        },
+        panels: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: {
+                    scene: { type: 'string' },
+                    protrude: { type: 'array', items: { type: 'string', enum: PROTRUDE_EDGES } },
+                    lines: {
+                        type: 'array',
+                        items: {
+                            type: 'object',
+                            properties: {
+                                speaker: { type: 'string' },
+                                kind: { type: 'string', enum: LINE_KIND_ORDER },
+                                text: { type: 'string' }
+                            },
+                            required: ['speaker', 'kind', 'text'],
+                            additionalProperties: false
+                        }
+                    }
+                },
+                required: ['scene', 'protrude', 'lines'],
+                additionalProperties: false
+            }
+        }
+    }
+    const required = ['layout', 'panels']
+    if (templateNames.length > 0) {
+        pageProps.template = { type: 'string', enum: ['', ...templateNames] }
+        required.push('template')
+    }
+    return {
+        type: 'object',
+        properties: {
+            pages: {
+                type: 'array',
+                items: { type: 'object', properties: pageProps, required, additionalProperties: false }
+            }
+        },
+        required: ['pages'],
+        additionalProperties: false
+    }
+}
+
+/** 比の並びを合計 1 の割合にする。極端に細いコマを作らないよう下限を設ける */
+function toShares(values: number[], minShare: number): number[] {
+    const safe = values.map((v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 1))
+    const total = safe.reduce((a, b) => a + b, 0)
+    const clamped = safe.map((v) => Math.max(minShare, v / total))
+    const sum = clamped.reduce((a, b) => a + b, 0)
+    return clamped.map((v) => v / sum)
+}
+
+function toTilt(v: unknown): number {
+    const n = Math.round(Number(v))
+    return Number.isFinite(n) ? Math.max(-MAX_TILT, Math.min(MAX_TILT, n)) : 0
+}
+
+/** 指定を上限内に収める（段・列は 5 まで、その中のコマは 4 まで） */
+function sanitizeSpec(raw: unknown): LayoutSpec | null {
+    const r = (raw ?? {}) as { split?: unknown; bands?: unknown }
+    if (!Array.isArray(r.bands)) return null
+    const bands = r.bands
+        .slice(0, MAX_BANDS)
+        .map((b) => {
+            const band = (b ?? {}) as { size?: unknown; cells?: unknown; tilt?: unknown; cellTilt?: unknown }
+            const cells = (Array.isArray(band.cells) ? band.cells : [1]).slice(0, MAX_CELLS).map((c) => Number(c))
+            return {
+                size: Number(band.size),
+                cells: cells.length > 0 ? cells : [1],
+                tilt: toTilt(band.tilt),
+                cellTilt: toTilt(band.cellTilt)
+            }
+        })
+    if (bands.length === 0) return null
+    return { split: r.split === 'columns' ? 'columns' : 'rows', bands }
+}
+
+/**
+ * コマ割りの指定を、読む順（右上から左下）のコマ矩形と、斜めの境目による四隅のずれにする。
+ * 切り分けるだけなので、コマは重ならず、ページを隙間なく埋める。
+ *
+ * 斜めにするのは「コマとコマの境目」。隣り合うコマが同じ斜めの線を共有するので隙間や重なりが出ない。
+ * 1 つのコマは上下か左右のどちらかしか斜めにできない（台形の型の制約）ため、
+ * 段（列）の境目が斜めの段では、その中のコマ同士の境目はまっすぐにする。
+ */
+export function layoutSpecToShapes(spec: LayoutSpec): { rects: NormRect[]; skews: (PanelSkew | null)[] } {
+    const rows = spec.split === 'rows'
+    const bandShares = toShares(spec.bands.map((b) => b.size), 0.12)
+    // 段（列）の境目 i（i 番目と i+1 番目の間）のずれ。細い段がつぶれないよう、隣の段の太さの 6 割までにする
+    const bandShift = bandShares.map((share, i) => {
+        if (i >= bandShares.length - 1) return 0
+        const limit = 0.6 * Math.min(share, bandShares[i + 1])
+        const d = toTilt(spec.bands[i].tilt) * TILT_STEP
+        return Math.max(-limit, Math.min(limit, d))
+    })
+    const rects: NormRect[] = []
+    const skews: (PanelSkew | null)[] = []
+    let offset = 0
+    spec.bands.forEach((band, i) => {
+        const cellShares = toShares(band.cells, 0.2)
+        const dStart = i > 0 ? bandShift[i - 1] : 0
+        const dEnd = bandShift[i]
+        const bandTilted = dStart !== 0 || dEnd !== 0
+        const limit = 0.6 * Math.min(...cellShares)
+        const e = bandTilted || cellShares.length < 2 ? 0 : Math.max(-limit, Math.min(limit, toTilt(band.cellTilt) * TILT_STEP))
+        let inner = 0
+        cellShares.forEach((c, j) => {
+            const first = j === 0
+            const last = j === cellShares.length - 1
+            if (rows) {
+                // 段: 上から下へ。段の中は右から左へ
+                const x = 1 - inner - c
+                rects.push({ x, y: offset, w: c, h: bandShares[i] })
+                if (bandTilted) {
+                    // 横の境目: 正の傾きは右上がり（右端が上がる）
+                    const at = (d: number, px: number): number => -d * (px - 0.5)
+                    skews.push({ axis: 'v', tl: at(dStart, x), tr: at(dStart, x + c), br: at(dEnd, x + c), bl: at(dEnd, x) })
+                } else if (e !== 0) {
+                    // 縦の境目: 正の傾きは上が右へ倒れる。右隣との境目は右辺、左隣との境目は左辺
+                    const r = first ? 0 : e / 2
+                    const l = last ? 0 : e / 2
+                    skews.push({ axis: 'h', tl: l, tr: r, br: -r, bl: -l })
+                } else skews.push(null)
+            } else {
+                // 列: 右から左へ。列の中は上から下へ
+                rects.push({ x: 1 - offset - bandShares[i], y: inner, w: bandShares[i], h: c })
+                if (bandTilted) {
+                    // 縦の境目: 正の傾きは上が右へ倒れる。列の右辺が前の列との境目、左辺が次の列との境目
+                    const at = (d: number, py: number): number => d * (0.5 - py)
+                    skews.push({ axis: 'h', tr: at(dStart, inner), br: at(dStart, inner + c), tl: at(dEnd, inner), bl: at(dEnd, inner + c) })
+                } else if (e !== 0) {
+                    // 横の境目: 正の傾きは右上がり。上隣との境目は上辺、下隣との境目は下辺
+                    const t = first ? 0 : e / 2
+                    const b = last ? 0 : e / 2
+                    skews.push({ axis: 'v', tl: t, tr: -t, br: -b, bl: b })
+                } else skews.push(null)
+            }
+            inner += c
+        })
+        offset += bandShares[i]
+    })
+    return { rects, skews }
+}
+
+export function layoutSpecToRects(spec: LayoutSpec): NormRect[] {
+    return layoutSpecToShapes(spec).rects
+}
+
+const pct = (v: number): number => Math.round(v * 100)
+
+/** 自作テンプレートの一覧（名前・コマ数）を依頼文用に文字にする */
+export function describeTemplates(templates: PageTemplate[]): string {
+    return templates.map((t) => `- 「${t.name}」（${t.panels.length}コマ）`).join('\n')
+}
+
+function describeCharacters(characters: DraftCharacter[]): string {
+    if (characters.length === 0) return '（登録なし。大枠に出てくる名前をそのまま使う）'
+    const g = (v?: string): string => (v === 'male' ? '男' : v === 'female' ? '女' : '')
+    return characters.map((c) => `- ${c.name}${g(c.gender) ? `（${g(c.gender)}）` : ''}`).join('\n')
+}
+
+const COMMON_RULES = `あなたは日本の漫画のネーム（コマ割りと台本の下書き）を作る編集者兼作家です。
+作者が書いた章の内容（大枠）をもとに、作者が後から手直しする前提の「ラフ案」を作ります。
+
+# いちばん大事な決まり：大枠にないことを足さない
+- 大枠に書かれていない出来事・人物・設定・場所の移動・時間の経過・結末を作らない。
+- 補ってよいのは、大枠に書かれた出来事を絵として見せるための、しぐさ・表情・間・短い受け答えだけ。
+- 大枠の最後に書かれた出来事で終える。その後の展開、まとめ、後日談、余韻のための新しい場面を足さない。大枠が途中で終わっているなら、そこで終える。
+- ページ数に対して大枠の内容が少ないときも、新しい出来事で埋めない。書かれた場面を大きなコマや間を使って丁寧に描いて埋める。
+- 迷ったら足さない。作者が後で足す。
+
+# その他
+- 成人向けの場面が大枠に含まれる場合、その場面の露骨な描写やセリフは書かない。場面の流れとページ配分だけを簡潔に示し、内容は「（作者が記入）」としておく。それ以外の場面は通常どおり書く。
+- 返答は指定された型の JSON だけにする。`
+
+export const OUTLINE_SYSTEM = `${COMMON_RULES}
+
+今回はページ割りを作ります。
+- 指定されたページ数ちょうどに分ける。大枠の出来事を、書かれた順のまま各ページに割り振る。
+- 各ページの summary には、そのページで描く大枠の出来事と見せ場を 2〜3 文で書く。大枠の言葉をなるべくそのまま使う。
+- ページの切れ目は、大枠の出来事の区切りや見せ場の直前に置く。引きを作るために新しい出来事を足さない。
+- 最後のページは、大枠の最後の出来事で終える。`
+
+export function buildOutlinePrompt(
+    story: string,
+    pageCount: number,
+    characters: DraftCharacter[],
+    opts: {
+        work?: WorkContext
+        /** いまのページ割り（作り直しのときの土台） */
+        current?: OutlinePage[]
+        /** 修正の指示 */
+        revisionNote?: string
+    } = {}
+): string {
+    const current = (opts.current ?? []).filter((p) => p.summary.trim())
+    const note = opts.revisionNote?.trim()
+    const revise =
+        current.length > 0
+            ? `
+# いまのページ割り（${current.length} ページ）
+${current.map((p, i) => `${i + 1}ページ: ${p.summary.trim()}`).join('\n')}
+
+# 修正の指示
+${note || '（特になし。ページ数の変更に合わせて直す）'}
+
+# 直し方
+いまのページ割りを土台にします。修正の指示と、ページ数の変更に必要なところだけを直し、それ以外のページは文面をそのまま残します。
+`
+            : ''
+    return `# 登場人物
+${describeCharacters(characters)}
+
+${describeWork(opts.work)}# この章の内容
+${story.trim()}
+${revise}
+# 依頼
+この章を ${pageCount} ページのページ割りにしてください。`
+}
+
+export function buildDraftSystem(templates: PageTemplate[] = []): string {
+    const templateSection =
+        templates.length > 0
+            ? `
+## 作者の自作テンプレート
+作者が登録したコマ割りです。場面に合うときは template にその名前を入れて使います（そのとき panels の数はテンプレートのコマ数と同じにする）。使わないページは template を空文字にします。全体の 2〜3 割までにとどめます。
+${describeTemplates(templates)}
+`
+            : ''
+    return `${COMMON_RULES}
+
+今回は、決まったページ割りに沿って、各ページのコマ割りとセリフを作ります。
+各ページに描いてよいのは、ページ割りのそのページの summary に書かれたことだけです。次のページの内容を先取りしない。
+
+# コマ割り（layout）
+ページを切り分けてコマを作ります。定型の当てはめではなく、そのページの内容に合わせて毎回組み立てます。
+- split が "rows": ページを横に切って「段」を上から順に並べる。bands が段。各段の cells は、その段を右から左へ並ぶコマに切る。
+- split が "columns": ページを縦に切って「列」を右から順に並べる。bands が列。各列の cells は、その列を上から下へ並ぶコマに切る。
+- size は段（列）の大きさの比、cells の数字は中のコマの大きさの比で、cells の個数がコマの数。
+- コマの順番は bands の順、その中は cells の順（読む順と同じ）。panels の数は cells の個数の合計と必ず同じにする。
+- 段・列は ${MAX_BANDS} つまで、1 つの段・列のコマは ${MAX_CELLS} つまで、1 ページのコマは ${MAX_PANELS_PER_PAGE} つまで。
+
+例:
+- 右側が縦ぶち抜き: {"split":"columns","bands":[{"size":35,"cells":[1]},{"size":65,"cells":[1,1,1]}]}（右に縦長の 1 コマ、左に 3 段）
+- 左側が縦ぶち抜き: {"split":"columns","bands":[{"size":60,"cells":[2,1]},{"size":40,"cells":[1]}]}
+- 中央に横ぶち抜きの大ゴマ: {"split":"rows","bands":[{"size":25,"cells":[1,1]},{"size":50,"cells":[1]},{"size":25,"cells":[1,1,1]}]}
+- 細い間のコマを挟む: {"split":"rows","bands":[{"size":40,"cells":[3,2]},{"size":15,"cells":[1]},{"size":45,"cells":[1,2]}]}
+- 1 ページ 1 コマ（決めの絵）: {"split":"rows","bands":[{"size":1,"cells":[1]}]}
+
+組み立て方:
+- 見せ場・初登場・感情が動く瞬間は大きく。立ち姿や全身を見せたいときは縦ぶち抜き、風景や横の広がりは横ぶち抜き。
+- 間・視線・手元などの小さな反応は細いコマにする。
+- 段の中のコマを同じ幅にそろえない（[1,1] ばかりにせず [3,2] や [1,2] も使う）。段の高さも変える。
+- 会話が続くページは 4〜6 コマ、見せ場のページは 1〜3 コマ。
+- 前のページと同じ形を続けない。rows だけに偏らず columns も使う。
+
+## 斜めの境目（tilt / cellTilt）
+コマとコマの境目を斜めにして、台形のコマを作れます。ふだんは 0（まっすぐ）にします。
+- tilt: その段（列）と、次の段（列）との境目の傾き。最後の段（列）の tilt は使われないので 0。
+- cellTilt: その段（列）の中の、コマ同士の境目すべての傾き。
+- 値は -3〜3 の整数。0=まっすぐ、1=弱、2=中、3=強。
+- 横向きの境目（rows の tilt、columns の cellTilt）: 正は右上がり、負は右下がり。
+- 縦向きの境目（rows の cellTilt、columns の tilt）: 正は上が右へ倒れる、負は上が左へ倒れる。
+- tilt が 0 でない境目に接する段（列）では、cellTilt は無視される（1 つのコマは上下か左右のどちらかしか斜めにできない）。
+使いどころ:
+- 緊張・対立・動き・驚き・勢いのある場面だけ。普通の会話や説明の場面はまっすぐのままにする。
+- 多くても 3〜4 ページに 1 ページ程度。使うページでも斜めの境目は 1〜2 本まで。作者が「修正の指示」や章の内容で斜めのコマを求めているときは、その指示に従う。
+- 向かい合う 2 人を並べるなら cellTilt、上のコマから下のコマへ勢いをつなぐなら tilt。
+例:
+- 言い争いで向かい合う 2 コマ: {"size":40,"cells":[1,1],"tilt":0,"cellTilt":2}
+- 勢いのある場面転換: {"split":"rows","bands":[{"size":45,"cells":[1],"tilt":-2,"cellTilt":0},{"size":55,"cells":[1,1],"tilt":0,"cellTilt":0}]}
+${templateSection}
+# コマ
+- scene: そのコマに入れる画像を作るための指示。作者はこれを見て 1 コマずつ画像を作るので、絵として具体的に書く。次の 3 行で書き、行の間は改行（\\n）で区切る。
+  構図: カメラの距離（アップ／バストアップ／全身／引き）と角度（正面／横／あおり／俯瞰／肩越し）。コマの形（縦長・横長・大小）に合わせる。
+  人物: 誰が、どんな姿勢・しぐさ・表情か。画面のどこにいるか、視線の向き。人物を描かないコマは「なし」。
+  背景: 場所、時間帯や光、画面に入る小物。
+- protrude: 人物がコマの枠を越えてはみ出す辺の一覧（"top"=上、"right"=右、"bottom"=下、"left"=左）。はみ出さないコマは空の配列。ほとんどのコマは空にする。
+  - 使うのは、初登場・決めの立ち姿・迫力を出したい瞬間など、人物を強く見せたいコマだけ。多くても 2〜3 ページに 1 コマ。作者が求めているときはその指示に従う。
+  - 頭や肩が上へ出るなら ["top"]、手や体が横へ出るならその向きを入れる。コマの下で体が切れる構図では "bottom" を入れない。
+  - はみ出す先の隣のコマは、はみ出した人物が上に重なる。隣のコマのその側には顔やセリフを置かない（scene の人物の位置で避ける）。
+  - はみ出すコマの scene の「人物」には、どこが枠を越えるかを書く（例: 頭と肩が上の枠を越える）。
+- lines: そのコマのセリフ。絵だけで見せるコマは空の配列にする。1コマのセリフは多くても 3 つまで。
+
+# セリフ
+- speaker: 話している人物の名前。登場人物の一覧にある名前はその表記のまま使う。ナレーションは空文字。
+- kind: ${LINE_KIND_ORDER.map((k) => `${k}=${LINE_KIND_LABELS[k]}`).join('、')}。普通の会話は speech、心の中は thought、大声は shout、地の文は narration。
+- text: 縦書きの吹き出しに入れる文。1 行は 8 文字前後までにして、意味の切れ目で改行（\\n）を入れる。1 つの吹き出しは 4 行程度まで。長い話は吹き出しを分ける。`
+}
+
+export function buildDraftPrompt(opts: {
+    story: string
+    outline: OutlinePage[]
+    characters: DraftCharacter[]
+    /** 今回作る範囲（0 始まり・end は含まない） */
+    start: number
+    end: number
+    /** 直前のページの中身（口調と流れをつなぐための参考） */
+    previous?: unknown
+    work?: WorkContext
+    /** いまのこの章の全ページの中身（作り直しのときの土台） */
+    current?: unknown[]
+    /** 修正の指示 */
+    revisionNote?: string
+}): string {
+    const { story, outline, characters, start, end, previous, work } = opts
+    const outlineText = outline.map((p, i) => `${i + 1}ページ: ${p.summary.trim()}`).join('\n')
+    const prev = previous ? `\n# 直前のページの内容（参考。ここから続ける）\n${JSON.stringify(previous)}\n` : ''
+    const current = opts.current ?? []
+    const note = opts.revisionNote?.trim()
+    const revise =
+        current.length > 0
+            ? `
+# いまのこの章の内容（${current.length} ページ・ページ順）
+${current.map((c, i) => `${i + 1}ページ: ${JSON.stringify(c)}`).join('\n')}
+
+# 修正の指示
+${note || '（特になし。ページ割りの変更に合わせて直す）'}
+
+# 直し方
+いまの内容を土台にします。修正の指示と、ページ割りが変わったところだけを直します。
+指示のないページは、セリフ・絵のメモ・コマの数・はみ出し（protrude）をなるべくそのまま残します（コマ割りの形は元と同じ雰囲気で組み直してよい。tilted が true のページは斜めの境目を残す）。
+`
+            : ''
+    return `# 登場人物
+${describeCharacters(characters)}
+
+${describeWork(work)}# この章の内容
+${story.trim()}
+
+# この章のページ割り（全 ${outline.length} ページ）
+${outlineText}
+${prev}${revise}
+# 依頼
+${start + 1}ページから${end}ページまでの ${end - start} ページぶんを、この順で pages に入れて返してください。`
+}
+
+/** 1 ページだけを作り直す依頼文。前後のページは変えないので、話がつながるように参考として渡す */
+export function buildPageRedoPrompt(opts: {
+    /** 章の内容（章なしのページでは空） */
+    story: string
+    characters: DraftCharacter[]
+    /** 章の中で何ページ目か（1 始まり）と章の総ページ数 */
+    pageNumber: number
+    pageTotal: number
+    /** ページ割りのこのページの内容（分からなければ空） */
+    summary?: string
+    current: unknown
+    previous?: unknown
+    next?: unknown
+    revisionNote?: string
+    /** セリフの文面を変えない（コマ割りと絵のメモだけ直す） */
+    keepLines?: boolean
+}): string {
+    const note = opts.revisionNote?.trim()
+    const story = opts.story.trim()
+    const summary = opts.summary?.trim()
+    return `# 登場人物
+${describeCharacters(opts.characters)}
+
+${story ? `# この章の内容\n${story}\n\n` : ''}# 作り直すページ
+この章の ${opts.pageTotal} ページ中 ${opts.pageNumber} ページ目です。このページだけを作り直します。前後のページは変えません。
+${summary ? `このページで描く内容（ページ割り）: ${summary}\n` : ''}
+# いまのこのページ
+${JSON.stringify(opts.current)}
+${opts.previous ? `\n# 前のページ（変えない。参考）\n${JSON.stringify(opts.previous)}\n` : ''}${opts.next ? `\n# 次のページ（変えない。参考）\n${JSON.stringify(opts.next)}\n` : ''}
+# 修正の指示
+${note || '（特になし。同じ内容のまま、コマ割りを別の形に組み直す）'}
+
+# 直し方
+- このページで描く出来事は、いまのこのページと同じにします。前のページ・次のページの内容を取り込まない。新しい出来事を足さない。
+- 修正の指示に書かれた点を直します。指示が無い部分は、いまの内容をなるべくそのまま残します。
+- コマ割り（layout）は、いまと違う形に組み直してかまいません。修正の指示がコマ割りについて述べているときは、その指示どおりにします。
+${opts.keepLines ? '- セリフ（lines）の文面・話者・種類・順番は一字も変えません。コマの数を変えるときは、セリフを順番どおりにコマへ割り振り直します。\n' : ''}
+# 依頼
+作り直した 1 ページだけを pages に入れて返してください。`
+}
+
+/** AI の返答からページ割りを取り出す（空のページは捨てる） */
+export function normalizeOutline(data: unknown): OutlinePage[] {
+    const pages = (data as { pages?: unknown } | null)?.pages
+    if (!Array.isArray(pages)) return []
+    return pages
+        .map((p) => ({ summary: typeof (p as OutlinePage)?.summary === 'string' ? (p as OutlinePage).summary.trim() : '' }))
+        .filter((p) => p.summary)
+        .slice(0, MAX_DRAFT_PAGES)
+}
+
+const KIND_SET = new Set<string>(LINE_KIND_ORDER)
+
+/**
+ * AI の返答からコマ割りとセリフを取り出し、アプリで扱える形に直す。
+ * - 知らない種別は通常の吹き出しに、ナレーションは話者なしにする
+ * - コマ割りのコマ数と panels の数が合わないときは、panels の数に合う定型へ差し替える（内容を捨てない）
+ */
+export function normalizeDraft(data: unknown, templates: PageTemplate[] = []): DraftPage[] {
+    const pages = (data as { pages?: unknown } | null)?.pages
+    if (!Array.isArray(pages)) return []
+    return pages.map((raw) => {
+        const p = (raw ?? {}) as { layout?: unknown; template?: unknown; panels?: unknown }
+        const rawPanels = Array.isArray(p.panels) ? p.panels : []
+        const panels: DraftPanel[] = rawPanels.map((rp) => {
+            const panel = (rp ?? {}) as { scene?: unknown; lines?: unknown; protrude?: unknown }
+            const protrude = PROTRUDE_EDGES.filter((e) => Array.isArray(panel.protrude) && panel.protrude.includes(e))
+            const rawLines = Array.isArray(panel.lines) ? panel.lines : []
+            const lines: DraftLine[] = rawLines
+                .map((rl) => {
+                    const l = (rl ?? {}) as { speaker?: unknown; kind?: unknown; text?: unknown }
+                    const kind = (typeof l.kind === 'string' && KIND_SET.has(l.kind) ? l.kind : 'speech') as LineKind
+                    return {
+                        speaker: kind === 'narration' ? '' : typeof l.speaker === 'string' ? l.speaker.trim() : '',
+                        kind,
+                        text: typeof l.text === 'string' ? l.text.replace(/\r\n?/g, '\n').trim() : ''
+                    }
+                })
+                .filter((l) => l.text)
+            return {
+                scene: typeof panel.scene === 'string' ? panel.scene.trim() : '',
+                lines,
+                ...(protrude.length > 0 ? { protrude } : {})
+            }
+        })
+        if (panels.length === 0) panels.push({ scene: '', lines: [] })
+
+        const template =
+            typeof p.template === 'string' && p.template
+                ? templates.find((t) => t.name === p.template && t.panels.length === panels.length)
+                : undefined
+        if (template) return { rects: [], template: template.name, panels }
+
+        const spec = sanitizeSpec(p.layout)
+        const built = spec ? layoutSpecToShapes(spec) : null
+        if (built && built.rects.length === panels.length) {
+            return built.skews.some(Boolean) ? { rects: built.rects, skews: built.skews, panels } : { rects: built.rects, panels }
+        }
+        return { rects: resolveLayout(undefined, panels.length).rects, panels }
+    })
+}

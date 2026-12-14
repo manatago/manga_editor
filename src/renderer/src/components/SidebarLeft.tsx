@@ -5,7 +5,8 @@ import { BackgroundLibraryModal } from './BackgroundLibraryModal'
 import { ImageCompositorModal } from './ImageCompositorModal'
 import { useMangaStore } from '../store/useMangaStore'
 import { useShallow } from 'zustand/react/shallow'
-import type { MosaicType } from '../store/types'
+import type { MosaicType, Page } from '../store/types'
+import { groupPagesByChapter } from '../utils/chapters'
 import { confirmMessage } from '../utils/dialogs'
 
 type ExportFormat = 'png' | 'jpeg'
@@ -38,6 +39,7 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
     const {
         pages,
         archivedPages,
+        chapters,
         currentPageId,
         selectPage,
         addPage,
@@ -60,6 +62,7 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
         useShallow((s) => ({
             pages: s.pages,
             archivedPages: s.archivedPages,
+            chapters: s.chapters,
             currentPageId: s.currentPageId,
             selectPage: s.selectPage,
             addPage: s.addPage,
@@ -89,6 +92,21 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
     const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false)
     const [compositorOpen, setCompositorOpen] = useState(false)
     const [toolsOpen, setToolsOpen] = useState(false)
+    // ページ一覧の行。新しいページが上に来る並び（従来どおり）で、章があるときは章の見出しを挟む。
+    const pageRows: ({ header: string; key: string } | { page: Page; originalIdx: number })[] = []
+    if (chapters.length === 0) {
+        for (let i = pages.length - 1; i >= 0; i--) pageRows.push({ page: pages[i], originalIdx: i })
+    } else {
+        for (const g of [...groupPagesByChapter(pages, chapters)].reverse()) {
+            pageRows.push({
+                header: `${g.chapter ? g.chapter.name || '（名前なし）' : '章なし'}（${g.pages.length}）`,
+                key: `chapter-${g.chapter?.id ?? 'none'}`
+            })
+            for (let i = g.pages.length - 1; i >= 0; i--) {
+                pageRows.push({ page: g.pages[i], originalIdx: pages.indexOf(g.pages[i]) })
+            }
+        }
+    }
     const [archiveOpen, setArchiveOpen] = useState(false)
     const [exportFormat, setExportFormat] = useState<ExportFormat>('png')
 
@@ -361,8 +379,15 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                             </div>
 
                             <div className="space-y-1">
-                                {[...pages].reverse().map((page, revIdx) => {
-                                    const originalIdx = pages.length - 1 - revIdx;
+                                {pageRows.map((row) => {
+                                    if ('header' in row) {
+                                        return (
+                                            <div key={row.key} className="px-3 pt-2 pb-0.5 text-[10px] font-bold text-zinc-500 truncate">
+                                                {row.header}
+                                            </div>
+                                        )
+                                    }
+                                    const { page, originalIdx } = row
                                     return (
                                         <div key={page.id} className="group relative">
                                             <button
@@ -374,7 +399,7 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                                             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                                                 <button
                                                     onClick={(e) => { e.stopPropagation(); movePage(page.id, 'down'); }}
-                                                    disabled={originalIdx === pages.length - 1}
+                                                    disabled={chapters.length === 0 && originalIdx === pages.length - 1}
                                                     className="p-1 text-zinc-500 hover:text-zinc-50 disabled:opacity-0 transition-colors"
                                                     title="上に移動"
                                                 >
@@ -382,7 +407,7 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                                                 </button>
                                                 <button
                                                     onClick={(e) => { e.stopPropagation(); movePage(page.id, 'up'); }}
-                                                    disabled={originalIdx === 0}
+                                                    disabled={chapters.length === 0 && originalIdx === 0}
                                                     className="p-1 text-zinc-500 hover:text-zinc-50 disabled:opacity-0 transition-colors"
                                                     title="下に移動"
                                                 >

@@ -3,6 +3,7 @@ import type { MangaState } from '../useMangaStore'
 import type { PageTemplate, MangaProjectData, Page } from '../types'
 import { physicalFileToRelative, isAssetTrashRelativePath } from '../../utils/projectAssets'
 import { normalizeReferenceCharacters } from '../../utils/referenceCharacters'
+import { arrangePages, normalizeChapters } from '../../utils/chapters'
 import { normalizeBackgroundLibrary } from '../../utils/backgroundLibrary'
 import { confirmMessage, showError, showInfo } from '../../utils/dialogs'
 import { sanitizePage, relativizePageAssets } from './project/sanitize'
@@ -27,6 +28,7 @@ export interface ProjectSlice {
         referenceCharacters?: MangaProjectData['referenceCharacters']
         backgroundLibrary?: MangaProjectData['backgroundLibrary']
         manuscript?: string
+        chapters?: MangaProjectData['chapters']
     }) => void
     getProjectData: () => MangaProjectData
     saveProject: () => Promise<void>
@@ -51,10 +53,9 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
         console.log('Store: setProjectData called with:', data)
         const projectPathForAssets = get().currentProjectPath
         const sanitizedPages = (data.pages || []).map((page) => sanitizePage(page, projectPathForAssets))
-        const normalizedPages = sanitizedPages.map((p, i) => ({
-            ...p,
-            name: String(i + 1).padStart(3, '0')
-        }))
+        const chapters = normalizeChapters(data.chapters)
+        // 章の並び順にまとめ直し、通し番号を振る（章が無ければ並びはそのまま）
+        const normalizedPages = arrangePages(sanitizedPages, chapters)
         // 保管ページも同じ sanitize でアセットパスを解決（ページ番号は付け替えない）
         const sanitizedArchived = (data.archivedPages || []).map((page) =>
             sanitizePage(page, projectPathForAssets)
@@ -87,6 +88,7 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
             backgroundLibrary: normalizeBackgroundLibrary(data.backgroundLibrary),
             manuscript: typeof data.manuscript === 'string' ? data.manuscript : '',
             manuscriptSelection: null,
+            chapters,
             // 別プロジェクト（またはプル後の再読込）に前の状態の履歴を持ち越さない。
             // 持ち越すと undo で前プロジェクトのページが復元され、自動保存で上書きされる。
             selectedMaterialId: null,
@@ -106,7 +108,8 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
                 archivedPages: state.archivedPages,
                 referenceCharacters: state.referenceCharacters,
                 backgroundLibrary: state.backgroundLibrary,
-                manuscript: state.manuscript
+                manuscript: state.manuscript,
+                chapters: state.chapters
             }
         }
         const pages = state.pages.map((page) => relativizePageAssets(page, pp))
@@ -116,7 +119,8 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
             archivedPages,
             referenceCharacters: state.referenceCharacters,
             backgroundLibrary: state.backgroundLibrary,
-            manuscript: state.manuscript
+            manuscript: state.manuscript,
+            chapters: state.chapters
         }
     },
 

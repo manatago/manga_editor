@@ -17,6 +17,7 @@ import { createAlignmentSlice, type AlignmentSlice } from './slices/alignmentSli
 import { createManuscriptSlice, type ManuscriptSlice } from './slices/manuscriptSlice'
 import { createStructuredSlice, type StructuredSlice } from './slices/structuredSlice'
 import { createThemeSlice, type ThemeSlice } from './slices/themeSlice'
+import { createChapterSlice, type ChapterSlice } from './slices/chapterSlice'
 
 export type { ThemeMode } from './slices/themeSlice'
 
@@ -56,7 +57,8 @@ export type MangaState =
     AlignmentSlice &
     ManuscriptSlice &
     StructuredSlice &
-    ThemeSlice
+    ThemeSlice &
+    ChapterSlice
 
 export const useMangaStore = create<MangaState>()((...a) => ({
     ...createHistorySlice(...a),
@@ -72,6 +74,7 @@ export const useMangaStore = create<MangaState>()((...a) => ({
     ...createNovelAISlice(...a),
     ...createAlignmentSlice(...a),
     ...createManuscriptSlice(...a),
+    ...createChapterSlice(...a),
     ...createStructuredSlice(...a),
     ...createThemeSlice(...a)
 }))

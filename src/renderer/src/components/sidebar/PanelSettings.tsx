@@ -8,6 +8,7 @@ import { importOraToPanel } from '../../utils/ora/importOra'
 import { ALL_EDGES, type ProtrudeEdge } from '../../utils/ora/protrudeClip'
 import { SliderField } from './SliderField'
 import { setPanelImage } from '../../store/panelImage'
+import { protrudePlanLabel } from '../../utils/chapters'
 
 const SECTION_TITLE_CLASS = 'text-xs font-bold text-zinc-100 tracking-wide bg-zinc-800/70 border border-zinc-700 rounded-md px-2 py-1 inline-block'
 
@@ -100,6 +101,30 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
+            <div>
+                <h2 className={`${SECTION_TITLE_CLASS} mb-3`}>絵のメモ</h2>
+                <textarea
+                    value={panel.sceneNote ?? ''}
+                    onChange={(e) => updatePanel(panel.id, { sceneNote: e.target.value || undefined })}
+                    rows={4}
+                    placeholder="このコマに描く内容（構図・人物・背景）。画像を入れるまでコマの中に薄く表示されます。"
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded-md px-2 py-1.5 text-xs text-zinc-200 resize-y"
+                />
+                {panel.protrudePlan?.length ? (
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-indigo-300">
+                        <span title="人物の切り抜きを入れて「コマからはみ出す」を ON にすると、この辺だけ枠を越えます">
+                            {protrudePlanLabel(panel.protrudePlan)}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => updatePanel(panel.id, { protrudePlan: undefined })}
+                            className="text-zinc-500 hover:text-zinc-300"
+                        >
+                            予定を消す
+                        </button>
+                    </div>
+                ) : null}
+            </div>
             <div>
                 <div className="flex items-center justify-between mb-4">
                     <h2 className={SECTION_TITLE_CLASS}>コマの形状</h2>

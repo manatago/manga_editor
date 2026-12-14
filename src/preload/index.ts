@@ -168,6 +168,8 @@ const api: Window['electron'] = {
         ipcRenderer.invoke('reference-pages:reveal', { projectPath }),
     referencePagesDelete: (projectPath: string, name: string) =>
         ipcRenderer.invoke('reference-pages:delete', { projectPath, name }),
+    storyDraftGenerate: (payload: unknown) => ipcRenderer.invoke('story-draft:generate', payload),
+    storyDraftCancel: () => ipcRenderer.invoke('story-draft:cancel'),
     onAppBeforeClose: (cb: () => void) => {
         const listener = (): void => cb()
         ipcRenderer.on('app-before-close', listener)

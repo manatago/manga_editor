@@ -45,6 +45,8 @@ export interface StructuredSlice {
     removePanelFromPage: (panelId: string) => void
     /** セリフを別のコマへ移す（そのコマ内へ再配置） */
     moveLineToPanel: (bubbleId: string, panelId: string) => void
+    /** ラフ案から作ったページを作品の末尾に追加し、その先頭ページを表示する（元に戻す対象） */
+    appendDraftPages: (pages: Page[]) => void
 }
 
 /** currentPage を fn で差し替える（見つからなければ無変更） */
@@ -257,6 +259,21 @@ export const createStructuredSlice: StateCreator<MangaState, [], [], StructuredS
                         ? { ...p, bubbles: p.bubbles.map((b) => (b.id === bubbleId ? { ...b, panelId, ...pos } : b)) }
                         : p
                 )
+            }
+        }),
+
+    appendDraftPages: (newPages) =>
+        set((state) => {
+            if (newPages.length === 0) return state
+            const history = saveHistory(state)
+            return {
+                ...state,
+                ...history,
+                pages: [...state.pages, ...newPages],
+                currentPageId: newPages[0].id,
+                selectedPanelId: null,
+                selectedBubbleId: null,
+                selectedMaterialId: null
             }
         })
 })

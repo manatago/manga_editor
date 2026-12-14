@@ -233,6 +233,18 @@ declare global {
                 projectPath: string,
                 name: string
             ) => Promise<{ name: string; path: string }[]>
+            /**
+             * ラフ案生成。この Mac の Claude Code をヘッドレスで呼び、schema の型に沿った JSON を返す。
+             * 利用中のプランの枠で動く（API キーは使わない）。
+             */
+            storyDraftGenerate: (payload: {
+                system: string
+                prompt: string
+                schema: unknown
+                model?: string
+            }) => Promise<{ ok: true; data: unknown } | { ok: false; error: string }>
+            /** 生成中のラフ案を中断する */
+            storyDraftCancel: () => Promise<{ cancelled: boolean }>
             /** アプリを閉じようとした時に呼ばれる（同期確認用）。返り値で購読解除 */
             onAppBeforeClose: (cb: () => void) => () => void
             /** 閉じてよいと確定（ウィンドウを実際に閉じる） */
