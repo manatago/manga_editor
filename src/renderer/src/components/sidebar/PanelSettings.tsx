@@ -10,6 +10,8 @@ import { SliderField } from './SliderField'
 import { setPanelImage } from '../../store/panelImage'
 import { protrudePlanLabel } from '../../utils/chapters'
 import { PanelImagePromptsView } from '../ScriptEditor/PanelImagePromptsView'
+import { PanelMatteSection } from './PanelMatteSection'
+import { isMatteOn } from '../PanelProtrudeImage'
 
 const SECTION_TITLE_CLASS = 'text-xs font-bold text-zinc-100 tracking-wide bg-zinc-800/70 border border-zinc-700 rounded-md px-2 py-1 inline-block'
 
@@ -553,6 +555,7 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
                         </p>
                     </div>
                 )}
+                {panel.imagePath && !panel.oraSourcePath && <PanelMatteSection panel={panel} />}
                 {panel.imageProtrude && panel.imagePath && (
                     <div className="mt-4 p-3 bg-zinc-800/50 rounded-lg border border-zinc-800 animate-in fade-in slide-in-from-top-2 duration-200 space-y-4">
                         <h4 className="text-[10px] font-bold text-blue-400 tracking-wide">はみ出してよい辺</h4>
@@ -565,6 +568,7 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
                             ))}
                         </div>
                         <p className="text-[9px] text-zinc-500 leading-relaxed">選んだ辺の外だけに人物が出ます（例: 頭は上を突き破り、下で切れた胴体は枠で切る）。</p>
+                        {!isMatteOn(panel) && (<>
                         <h4 className="text-[10px] font-bold text-blue-400 tracking-wide">はみ出し時のコマ内背景</h4>
                         <div>
                             <div className="flex justify-between mb-1"><label className="text-[8px] text-zinc-500 uppercase">背景の濃さ (Opacity)</label><span className="text-[8px] text-blue-500 font-mono">{Math.round((panel.protrudeBgOpacity ?? 1) * 100)}%</span></div>
@@ -575,6 +579,7 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
                             <input type="range" min="0" max="40" value={panel.protrudeBgBlur ?? 0} onChange={(e) => updatePanel(panel.id, { protrudeBgBlur: parseInt(e.target.value) })} className="w-full h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-blue-600" />
                         </div>
                         <p className="text-[9px] text-zinc-500 leading-relaxed">人物（はみ出し）は鮮明なまま、コマ内に残る背景だけを薄く／ぼかします。</p>
+                        </>)}
                     </div>
                 )}
                 <div>

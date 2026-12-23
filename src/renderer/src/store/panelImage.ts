@@ -14,6 +14,9 @@ export const DERIVED_IMAGE_RESET: Partial<Panel> = {
     imageProtrude: undefined,
     protrudeImagePath: undefined,
     protrudeOutsideOnly: undefined,
+    imageMatte: undefined,
+    matteMaskPath: undefined,
+    matteHideBg: undefined,
     oraSourcePath: undefined
 }
 

@@ -6,7 +6,7 @@ import { BACKGROUND_LIBRARY_ASSETS_SUBPATH } from '../utils/backgroundLibrary'
 import { SCREEN_TONE_CATALOG } from '../utils/screenToneCatalog'
 import { showError } from '../utils/dialogs'
 
-type ApplyTarget = 'page' | 'panel-bg' | 'panel-fg'
+type ApplyTarget = 'page' | 'panel-bg' | 'panel-mid' | 'panel-fg'
 type LibTab = 'tones' | 'custom-tones' | 'custom'
 
 interface BackgroundLibraryModalProps {
@@ -39,20 +39,25 @@ export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ 
     const currentPage = pages.find((p) => p.id === currentPageId)
     const selectedPanel = currentPage?.panels.find((p) => p.id === selectedPanelId) ?? null
 
+    // コマに重ねるトーンの適用先。前面（fgTone*）と、背景と人物の間（midTone*）は同じ項目を持つので、項目名の頭だけ切り替える
+    const tp: 'fgTone' | 'midTone' | null = applyTarget === 'panel-fg' ? 'fgTone' : applyTarget === 'panel-mid' ? 'midTone' : null
+    const tv = <T,>(key: string): T | undefined =>
+        tp && selectedPanel ? (selectedPanel as unknown as Record<string, T | undefined>)[`${tp}${key}`] : undefined
+
     // 現在の設定値（スライダーに反映）
     const bgOpacity = applyTarget === 'panel-bg'
         ? (selectedPanel?.backgroundImageOpacity ?? 1)
         : (currentPage?.backgroundImageOpacity ?? 1)
     const bgScale = selectedPanel?.backgroundImageScale ?? 1
     const bgRotation = selectedPanel?.backgroundImageRotation ?? 0
-    const fgOpacity = selectedPanel?.fgToneOpacity ?? 1
-    const fgScale = selectedPanel?.fgToneScale ?? 1
-    const fgRotation = selectedPanel?.fgToneRotation ?? 0
+    const fgOpacity = tv<number>('Opacity') ?? 1
+    const fgScale = tv<number>('Scale') ?? 1
+    const fgRotation = tv<number>('Rotation') ?? 0
 
     const hasBgTone = applyTarget === 'panel-bg'
         ? !!selectedPanel?.backgroundImagePath
         : !!currentPage?.backgroundImagePath
-    const hasFgTone = !!selectedPanel?.fgTonePath
+    const hasFgTone = !!tv<string>('Path')
 
     useEffect(() => {
         if (isOpen && !prevIsOpen.current) {
@@ -76,13 +81,13 @@ export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ 
 
     const applyToTarget = (path: string, fit: 'tile' | 'stretch') => {
         if (!currentPageId) return
-        if (applyTarget === 'panel-fg') {
+        if (tp !== null) {
             if (!selectedPanelId || !selectedPanel) return
             updatePanel(selectedPanelId, {
-                fgTonePath: path,
-                fgToneOpacity: selectedPanel.fgToneOpacity ?? 1,
-                fgToneScale: selectedPanel.fgToneScale ?? 1,
-                fgToneRotation: selectedPanel.fgToneRotation ?? 0
+                [`${tp}Path`]: path,
+                [`${tp}Opacity`]: tv<number>('Opacity') ?? 1,
+                [`${tp}Scale`]: tv<number>('Scale') ?? 1,
+                [`${tp}Rotation`]: tv<number>('Rotation') ?? 0
             })
             return
         }
@@ -107,9 +112,9 @@ export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ 
 
     const clearTarget = () => {
         if (!currentPageId) return
-        if (applyTarget === 'panel-fg') {
+        if (tp !== null) {
             if (!selectedPanelId) return
-            updatePanel(selectedPanelId, { fgTonePath: undefined, fgToneOpacity: undefined, fgToneScale: undefined, fgToneRotation: undefined, fgToneBlur: undefined, fgToneOffsetX: undefined, fgToneOffsetY: undefined, fgToneFadeDirections: [], fgToneFadeStrength: undefined })
+            updatePanel(selectedPanelId, { [`${tp}Path`]: undefined, [`${tp}Opacity`]: undefined, [`${tp}Scale`]: undefined, [`${tp}Rotation`]: undefined, [`${tp}Blur`]: undefined, [`${tp}OffsetX`]: undefined, [`${tp}OffsetY`]: undefined, [`${tp}FadeDirections`]: [], [`${tp}FadeStrength`]: undefined })
             return
         }
         if (applyTarget === 'panel-bg') {
@@ -124,20 +129,20 @@ export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ 
 
     const setOpacity = (v: number) => {
         if (!currentPageId) return
-        if (applyTarget === 'panel-fg') { if (selectedPanelId) updatePanel(selectedPanelId, { fgToneOpacity: v }); return }
+        if (tp !== null) { if (selectedPanelId) updatePanel(selectedPanelId, { [`${tp}Opacity`]: v }); return }
         if (applyTarget === 'panel-bg') { if (selectedPanelId) updatePanel(selectedPanelId, { backgroundImageOpacity: v }); return }
         updatePage(currentPageId, { backgroundImageOpacity: v })
     }
 
     const setScale = (v: number) => {
         if (!selectedPanelId) return
-        if (applyTarget === 'panel-fg') { updatePanel(selectedPanelId, { fgToneScale: v }); return }
+        if (tp !== null) { updatePanel(selectedPanelId, { [`${tp}Scale`]: v }); return }
         updatePanel(selectedPanelId, { backgroundImageScale: v })
     }
 
     const setRotation = (v: number) => {
         if (!selectedPanelId) return
-        if (applyTarget === 'panel-fg') { updatePanel(selectedPanelId, { fgToneRotation: v }); return }
+        if (tp !== null) { updatePanel(selectedPanelId, { [`${tp}Rotation`]: v }); return }
         updatePanel(selectedPanelId, { backgroundImageRotation: v })
     }
 
@@ -209,30 +214,30 @@ export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ 
 
     const setBlur = (v: number) => {
         if (!selectedPanelId) return
-        if (applyTarget === 'panel-fg') { updatePanel(selectedPanelId, { fgToneBlur: v }); return }
+        if (tp !== null) { updatePanel(selectedPanelId, { [`${tp}Blur`]: v }); return }
         updatePanel(selectedPanelId, { backgroundImageBlur: v })
     }
 
     const setOffsetX = (v: number) => {
         if (!selectedPanelId) return
-        if (applyTarget === 'panel-fg') { updatePanel(selectedPanelId, { fgToneOffsetX: v }); return }
+        if (tp !== null) { updatePanel(selectedPanelId, { [`${tp}OffsetX`]: v }); return }
         updatePanel(selectedPanelId, { backgroundImageOffsetX: v })
     }
 
     const setOffsetY = (v: number) => {
         if (!selectedPanelId) return
-        if (applyTarget === 'panel-fg') { updatePanel(selectedPanelId, { fgToneOffsetY: v }); return }
+        if (tp !== null) { updatePanel(selectedPanelId, { [`${tp}OffsetY`]: v }); return }
         updatePanel(selectedPanelId, { backgroundImageOffsetY: v })
     }
 
     const toggleFadeDir = (dir: Exclude<FadeDirection, 'none'>) => {
         if (!selectedPanelId) return
-        const dirs = (applyTarget === 'panel-fg'
-            ? selectedPanel?.fgToneFadeDirections
+        const dirs = (tp !== null
+            ? tv<FadeDirection[]>('FadeDirections')
             : selectedPanel?.backgroundImageFadeDirections) ?? []
         const next = dirs.includes(dir) ? dirs.filter((d) => d !== dir) : [...dirs, dir]
-        if (applyTarget === 'panel-fg') {
-            updatePanel(selectedPanelId, { fgToneFadeDirections: next })
+        if (tp !== null) {
+            updatePanel(selectedPanelId, { [`${tp}FadeDirections`]: next })
         } else {
             updatePanel(selectedPanelId, { backgroundImageFadeDirections: next })
         }
@@ -240,8 +245,8 @@ export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ 
 
     const clearFadeDirs = () => {
         if (!selectedPanelId) return
-        if (applyTarget === 'panel-fg') {
-            updatePanel(selectedPanelId, { fgToneFadeDirections: [] })
+        if (tp !== null) {
+            updatePanel(selectedPanelId, { [`${tp}FadeDirections`]: [] })
         } else {
             updatePanel(selectedPanelId, { backgroundImageFadeDirections: [] })
         }
@@ -249,8 +254,8 @@ export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ 
 
     const setFadeStrength = (v: number) => {
         if (!selectedPanelId) return
-        if (applyTarget === 'panel-fg') {
-            updatePanel(selectedPanelId, { fgToneFadeStrength: v })
+        if (tp !== null) {
+            updatePanel(selectedPanelId, { [`${tp}FadeStrength`]: v })
         } else {
             updatePanel(selectedPanelId, { backgroundImageFadeStrength: v })
         }
@@ -258,26 +263,26 @@ export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ 
 
     if (!isOpen) return null
 
-    const isPanelTarget = applyTarget === 'panel-bg' || applyTarget === 'panel-fg'
-    const currentOpacity = applyTarget === 'panel-fg' ? fgOpacity : bgOpacity
-    const currentScale = applyTarget === 'panel-fg' ? fgScale : bgScale
-    const currentRotation = applyTarget === 'panel-fg' ? fgRotation : bgRotation
-    const currentBlur = applyTarget === 'panel-fg'
-        ? (selectedPanel?.fgToneBlur ?? 0)
+    const isPanelTarget = applyTarget !== 'page'
+    const currentOpacity = tp !== null ? fgOpacity : bgOpacity
+    const currentScale = tp !== null ? fgScale : bgScale
+    const currentRotation = tp !== null ? fgRotation : bgRotation
+    const currentBlur = tp !== null
+        ? (tv<number>('Blur') ?? 0)
         : (selectedPanel?.backgroundImageBlur ?? 0)
-    const currentOffsetX = applyTarget === 'panel-fg'
-        ? (selectedPanel?.fgToneOffsetX ?? 0)
+    const currentOffsetX = tp !== null
+        ? (tv<number>('OffsetX') ?? 0)
         : (selectedPanel?.backgroundImageOffsetX ?? 0)
-    const currentOffsetY = applyTarget === 'panel-fg'
-        ? (selectedPanel?.fgToneOffsetY ?? 0)
+    const currentOffsetY = tp !== null
+        ? (tv<number>('OffsetY') ?? 0)
         : (selectedPanel?.backgroundImageOffsetY ?? 0)
-    const currentFadeDirections: FadeDirection[] = (applyTarget === 'panel-fg'
-        ? selectedPanel?.fgToneFadeDirections
+    const currentFadeDirections: FadeDirection[] = (tp !== null
+        ? tv<FadeDirection[]>('FadeDirections')
         : selectedPanel?.backgroundImageFadeDirections) ?? []
-    const currentFadeStrength = (applyTarget === 'panel-fg'
-        ? selectedPanel?.fgToneFadeStrength
+    const currentFadeStrength = (tp !== null
+        ? tv<number>('FadeStrength')
         : selectedPanel?.backgroundImageFadeStrength) ?? 0.4
-    const hasCurrentTone = applyTarget === 'panel-fg' ? hasFgTone : hasBgTone
+    const hasCurrentTone = tp !== null ? hasFgTone : hasBgTone
 
     // コマが選択されている場合、コマ中心がページの左半分→モーダルを右寄せ、右半分→左寄せ
     const pageWidth = currentPage?.pageWidth ?? 840
@@ -332,6 +337,10 @@ export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ 
                                     <label className={`inline-flex items-center gap-1.5 ${selectedPanel ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}`}>
                                         <input type="radio" name="bgApplyTarget" checked={applyTarget === 'panel-bg'} onChange={() => selectedPanel && setApplyTarget('panel-bg')} disabled={!selectedPanel} className="accent-sky-500" />
                                         コマ・背景（画像の下）
+                                    </label>
+                                    <label className={`inline-flex items-center gap-1.5 ${selectedPanel ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}`} title="人物と背景を切り分けたコマ（または人物が背景透過の画像のコマ）で、背景と人物の間に入ります">
+                                        <input type="radio" name="bgApplyTarget" checked={applyTarget === 'panel-mid'} onChange={() => selectedPanel && setApplyTarget('panel-mid')} disabled={!selectedPanel} className="accent-sky-500" />
+                                        コマ・間（背景と人物の間）
                                     </label>
                                     <label className={`inline-flex items-center gap-1.5 ${selectedPanel ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}`}>
                                         <input type="radio" name="bgApplyTarget" checked={applyTarget === 'panel-fg'} onChange={() => selectedPanel && setApplyTarget('panel-fg')} disabled={!selectedPanel} className="accent-sky-500" />

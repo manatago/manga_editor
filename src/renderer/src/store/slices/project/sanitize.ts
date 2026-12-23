@@ -268,6 +268,39 @@ function sanitizePanel(panel: Panel): Panel {
             typeof panel.fgToneFadeStrength === 'number'
                 ? Math.max(0, Math.min(1, panel.fgToneFadeStrength))
                 : undefined,
+        midToneOpacity:
+            panel.midToneOpacity != null
+                ? Math.max(0, Math.min(1, panel.midToneOpacity))
+                : undefined,
+        midToneScale:
+            typeof panel.midToneScale === 'number'
+                ? Math.max(0.1, Math.min(10, panel.midToneScale))
+                : undefined,
+        midToneRotation:
+            typeof panel.midToneRotation === 'number'
+                ? panel.midToneRotation
+                : undefined,
+        midToneBlur:
+            typeof panel.midToneBlur === 'number'
+                ? Math.max(0, Math.min(40, panel.midToneBlur))
+                : undefined,
+        midToneOffsetX:
+            typeof panel.midToneOffsetX === 'number'
+                ? panel.midToneOffsetX
+                : undefined,
+        midToneOffsetY:
+            typeof panel.midToneOffsetY === 'number'
+                ? panel.midToneOffsetY
+                : undefined,
+        midToneFadeDirections: Array.isArray(panel.midToneFadeDirections)
+            ? panel.midToneFadeDirections.filter((d) => FADE_DIRECTIONS.includes(d))
+            : [],
+        midToneFadeStrength:
+            typeof panel.midToneFadeStrength === 'number'
+                ? Math.max(0, Math.min(1, panel.midToneFadeStrength))
+                : undefined,
+        matteShrink:
+            typeof panel.matteShrink === 'number' ? Math.max(0, Math.min(8, Math.round(panel.matteShrink))) : undefined,
         novelai: sanitizeNovelAIPanelConfig(panel.novelai)
     }
 }
@@ -348,7 +381,9 @@ export function relativizePageAssets(page: Page, projectPath: string | null): Pa
             mangaImagePath: relativizeAsset(projectPath, p.mangaImagePath),
             mangaProtrudePath: relativizeAsset(projectPath, p.mangaProtrudePath),
             backgroundImagePath: relativizeWithProtocol(projectPath, p.backgroundImagePath, TONE_PROTOCOLS),
-            fgTonePath: relativizeWithProtocol(projectPath, p.fgTonePath, TONE_PROTOCOLS)
+            fgTonePath: relativizeWithProtocol(projectPath, p.fgTonePath, TONE_PROTOCOLS),
+            midTonePath: relativizeWithProtocol(projectPath, p.midTonePath, TONE_PROTOCOLS),
+            matteMaskPath: relativizeAsset(projectPath, p.matteMaskPath)
         })),
         materials: (page.materials || []).map((m) => ({
             ...m,

@@ -18,6 +18,8 @@ import { GloomLines } from './effects/GloomLines'
 import { PanelStrokes } from './PanelStrokes'
 import { PanelBackgroundImageLayer } from './PanelBackgroundImageLayer'
 import { PanelForegroundToneLayer } from './PanelForegroundToneLayer'
+import { PanelPersonLayer, isMatteOn } from './PanelProtrudeImage'
+import { buildMangaPerson, separatePerson, useMatteUi } from '../utils/matte/personCutout'
 import { showError } from '../utils/dialogs'
 import { mangaifyImage, compositeOver, loadImage, type MangaLevel } from '../utils/manga/renderManga'
 import { FocusAdjustmentHandle } from './PanelItem/FocusAdjustmentHandle'
@@ -60,7 +62,7 @@ export const PanelItem: React.FC<{
     useEffect(() => {
         if (lineRef.current) {
             lineRef.current.clearCache()
-            const effBlur = (panel.blurRadius ?? 0) + (panel.imageProtrude ? (panel.protrudeBgBlur ?? 0) : 0)
+            const effBlur = (panel.blurRadius ?? 0) + (panel.imageProtrude || isMatteOn(panel) ? (panel.protrudeBgBlur ?? 0) : 0)
             const hasAdjust =
                 panel.isGrayscale ||
                 effBlur > 0 ||
@@ -79,6 +81,8 @@ export const PanelItem: React.FC<{
         panel.imageSaturation,
         panel.blurRadius,
         panel.imageProtrude,
+        panel.imageMatte,
+        panel.protrudeImagePath,
         panel.protrudeBgBlur,
         panel.protrudeBgOpacity,
         image,
@@ -125,6 +129,16 @@ export const PanelItem: React.FC<{
             <GloomLines panel={panel} points={points} />
         </>
     )
+    // 自動切り分けのコマ: コマの中でも 背景 → 間のトーン・エフェクト → 人物 の順に重ねる
+    const matteOn = isMatteOn(panel) && !(panel.isManga && !panel.mangaProtrudePath)
+    const betweenNodes = (
+        <>
+            {panel.midTonePath ? (
+                <PanelForegroundToneLayer panel={panel} projectPath={currentProjectPath} layer="mid" />
+            ) : null}
+            {panel.effectsBehindImage && effectNodes}
+        </>
+    )
     const shouldShowImageTabs = isInteractive && isSelected && isShiftPressed
     const novelaiConnection = useMangaStore((s) => s.novelaiConnection)
     const openNovelAIForPanel = useMangaStore((s) => s.openNovelAIForPanel)
@@ -132,8 +146,18 @@ export const PanelItem: React.FC<{
 
     // 「コマからはみ出す」トグル。切り抜き(protrudeImagePath)は .ora 取り込み時の人物レイヤー、
     // または手動（ワンド）で用意する。元画像(imagePath)は壊さない。
+    // .ora でも手動の切り抜きでもないコマは、ON にした時に人物を自動で切り分ける（元画像は壊さない）。
+    const matteBusy = useMatteUi((s) => !!s.busy[panel.id])
     const handleToggleProtrude = () => {
-        onUpdate(panel.id, { imageProtrude: !panel.imageProtrude })
+        if (panel.imageProtrude) {
+            onUpdate(panel.id, { imageProtrude: false })
+            return
+        }
+        if (!panel.protrudeImagePath && !panel.oraSourcePath && panel.imagePath && currentProjectPath && window.electron) {
+            if (!matteBusy) void separatePerson(panel.id, { imageProtrude: true })
+            return
+        }
+        onUpdate(panel.id, { imageProtrude: true })
     }
 
     // 「漫画の絵にする」トグル。ON で元画像を漫画化して焼き込み（非破壊：元画像は残す）、OFF で元に戻す。
@@ -184,9 +208,19 @@ export const PanelItem: React.FC<{
                 const srcImg = await loadImage(toAbsUrl(panel.imagePath))
                 const manga = mangaifyImage(srcImg, { level })
                 const mainRes = await window.electron.saveMangaPng(currentProjectPath, panel.id, 'main', manga)
+                // 自動切り分けのコマは、漫画化した絵に同じ人物の形を当てて「漫画化した人物」も作る
+                const peoplePath = isMatteOn(panel)
+                    ? await buildMangaPerson(currentProjectPath, panel.id, await loadImage(manga), panel.protrudeImagePath!)
+                    : undefined
                 onUpdate(
                     panel.id,
-                    { isManga: true, mangaLevel: level, mangaImagePath: mainRes.relativePath, mangaStamp: Date.now() },
+                    {
+                        isManga: true,
+                        mangaLevel: level,
+                        mangaImagePath: mainRes.relativePath,
+                        mangaProtrudePath: peoplePath,
+                        mangaStamp: Date.now()
+                    },
                     true
                 )
             }
@@ -444,13 +478,15 @@ export const PanelItem: React.FC<{
                         {panel.backgroundImagePath ? (
                             <PanelBackgroundImageLayer panel={panel} projectPath={currentProjectPath} />
                         ) : null}
-                        {/* 人物の背面にエフェクト（背景と人物の間）。人物が切り抜きなら透過部から見える。 */}
-                        {panel.effectsBehindImage && effectNodes}
-                        {panel.imagePath && (() => {
+                        {/* 背景と人物の間: 間のトーン → 人物の背面エフェクト。
+                            人物が最初から背景透過の画像なら、画像より先に描けば透過部から見える。
+                            自動切り分けのコマ（matteOn）は、元の背景を描いた後・人物の前に描く（下） */}
+                        {!matteOn && betweenNodes}
+                        {panel.imagePath && !(matteOn && panel.matteHideBg) && (() => {
                             // はみ出し時、コマ内に残る背景（＝この床画像）だけを薄く／ぼかせる。
                             // 人物ははみ出しオーバーレイ側で鮮明に再描画されるため影響しない。
-                            const bgFade = panel.imageProtrude ? (panel.protrudeBgOpacity ?? 1) : 1
-                            const effBlur = (panel.blurRadius ?? 0) + (panel.imageProtrude ? (panel.protrudeBgBlur ?? 0) : 0)
+                            const bgFade = panel.imageProtrude || matteOn ? (panel.protrudeBgOpacity ?? 1) : 1
+                            const effBlur = (panel.blurRadius ?? 0) + (panel.imageProtrude || matteOn ? (panel.protrudeBgBlur ?? 0) : 0)
                             // 明るさは一般調整＋（グレースケール時のみ）グレー用明るさを合算
                             const effBrightness =
                                 (panel.imageBrightness ?? 0) +
@@ -487,6 +523,8 @@ export const PanelItem: React.FC<{
                             />
                             )
                         })()}
+                        {matteOn && betweenNodes}
+                        {matteOn && <PanelPersonLayer panel={panel} projectPath={currentProjectPath} />}
                         {panel.fgTonePath ? (
                             <PanelForegroundToneLayer panel={panel} projectPath={currentProjectPath} />
                         ) : null}

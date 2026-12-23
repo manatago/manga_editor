@@ -245,6 +245,16 @@ declare global {
             }) => Promise<{ ok: true; data: unknown } | { ok: false; error: string }>
             /** 生成中のラフ案を中断する */
             storyDraftCancel: () => Promise<{ cancelled: boolean }>
+            /** 人物と背景の切り分け: モデル（約 1GB）がこの Mac にあるか */
+            matteStatus: () => Promise<{ ready: boolean; bytes: number; downloading: boolean }>
+            /** モデルをダウンロードする（初回だけ）。進み具合は onMatteDownloadProgress */
+            matteDownload: () => Promise<{ ok: boolean; error?: string; cancelled?: boolean }>
+            matteDownloadCancel: () => Promise<{ cancelled: boolean }>
+            /** 1024×1024 の RGBA を渡すと、同じ大きさのマスク（255 = 人物）が返る */
+            matteRun: (
+                rgba: Uint8Array
+            ) => Promise<{ ok: true; mask: Uint8Array; size: number } | { ok: false; error: string }>
+            onMatteDownloadProgress: (cb: (p: { received: number; total: number }) => void) => () => void
             /** アプリを閉じようとした時に呼ばれる（同期確認用）。返り値で購読解除 */
             onAppBeforeClose: (cb: () => void) => () => void
             /** 閉じてよいと確定（ウィンドウを実際に閉じる） */

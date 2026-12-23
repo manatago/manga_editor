@@ -11,10 +11,13 @@ const derived: Partial<Panel> = {
     mangaLevel: 'mid',
     imageProtrude: true,
     protrudeImagePath: 'assets/ora/fig.png',
+    imageMatte: true,
+    matteMaskPath: 'assets/matte/p_mask_wand.png',
+    matteHideBg: true,
     protrudeOutsideOnly: true,
     oraSourcePath: '/x/scene.ora'
 }
-const DERIVED_KEYS = ['isManga', 'mangaImagePath', 'mangaProtrudePath', 'mangaStamp', 'mangaLevel', 'imageProtrude', 'protrudeImagePath', 'protrudeOutsideOnly', 'oraSourcePath'] as const
+const DERIVED_KEYS = ['isManga', 'mangaImagePath', 'mangaProtrudePath', 'mangaStamp', 'mangaLevel', 'imageProtrude', 'protrudeImagePath', 'protrudeOutsideOnly', 'oraSourcePath', 'imageMatte', 'matteMaskPath', 'matteHideBg'] as const
 
 describe('panelImage', () => {
     it('画像を外すと漫画化・はみ出しの派生画像も外れる（次の画像で古い絵が復活しない）', () => {

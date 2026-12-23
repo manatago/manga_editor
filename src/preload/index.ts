@@ -170,6 +170,15 @@ const api: Window['electron'] = {
         ipcRenderer.invoke('reference-pages:delete', { projectPath, name }),
     storyDraftGenerate: (payload: unknown) => ipcRenderer.invoke('story-draft:generate', payload),
     storyDraftCancel: () => ipcRenderer.invoke('story-draft:cancel'),
+    matteStatus: () => ipcRenderer.invoke('matte:status'),
+    matteDownload: () => ipcRenderer.invoke('matte:download'),
+    matteDownloadCancel: () => ipcRenderer.invoke('matte:download-cancel'),
+    matteRun: (rgba: Uint8Array) => ipcRenderer.invoke('matte:run', { rgba }),
+    onMatteDownloadProgress: (cb: (p: { received: number; total: number }) => void) => {
+        const listener = (_e: unknown, p: { received: number; total: number }): void => cb(p)
+        ipcRenderer.on('matte:download-progress', listener)
+        return () => ipcRenderer.removeListener('matte:download-progress', listener)
+    },
     onAppBeforeClose: (cb: () => void) => {
         const listener = (): void => cb()
         ipcRenderer.on('app-before-close', listener)

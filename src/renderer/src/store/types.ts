@@ -104,6 +104,18 @@ export interface Panel {
     protrudeBgOpacity?: number
     /** はみ出し時、コマ内に残る背景（元画像）のぼかし半径（既定 0）。 */
     protrudeBgBlur?: number
+    /**
+     * 人物と背景を自動で切り分けたコマ（.ora 以外）。切り抜きは protrudeImagePath に入る。
+     * ON の間は、コマの中でも「背景 → 間のトーン・エフェクト → 人物」の順に重ねて描く
+     * （はみ出しが OFF でも、背景だけ薄める／ぼかす／トーンに置き換えるが効く）。
+     */
+    imageMatte?: boolean
+    /** 自動切り分けで作った人物の形（白 = 人物の PNG）。縁の調整をやり直すときの元になる */
+    matteMaskPath?: string
+    /** 人物の縁を内側へ削る量（元画像のピクセル、既定 1）。白地の上で縁のもやを出にくくする */
+    matteShrink?: number
+    /** 元の背景を隠す（背景をトーンに置き換える用。人物の後ろにはコマの背景色・背景トーンだけが出る） */
+    matteHideBg?: boolean
     /** はみ出してよいコマの辺（未設定は全部の辺）。「頭は上を突き破るが、下で切れた胴体は枠で切る」用 */
     protrudeEdges?: { top?: boolean; right?: boolean; bottom?: boolean; left?: boolean }
     /**
@@ -191,6 +203,16 @@ export interface Panel {
     fgToneOffsetY?: number
     fgToneFadeDirections?: FadeDirection[]
     fgToneFadeStrength?: number
+    /** 背景と人物の間に重ねるトーン（人物を切り分けたコマ／人物が背景透過の画像のときに使う） */
+    midTonePath?: string
+    midToneOpacity?: number
+    midToneScale?: number
+    midToneRotation?: number
+    midToneBlur?: number
+    midToneOffsetX?: number
+    midToneOffsetY?: number
+    midToneFadeDirections?: FadeDirection[]
+    midToneFadeStrength?: number
     /** NovelAI 生成用の入力保存（コマ単位） */
     novelai?: NovelAIPanelConfig
     /** このコマに描く内容のメモ（構図・人物・表情・背景）。台本モードで編集し、作画の指示に使う */

@@ -14,6 +14,7 @@ import { registerLocalizationHandlers } from './ipc/localization'
 import { registerGitHandlers } from './ipc/git'
 import { registerReferencePagesHandlers } from './ipc/referencePages'
 import { registerStoryDraftHandlers } from './ipc/storyDraft'
+import { registerMatteHandlers } from './ipc/matte'
 import { canvasZoomCommandFor } from './canvasZoomKeys'
 
 // Add this for renderer logs to terminal
@@ -101,6 +102,7 @@ app.whenReady().then(() => {
     registerGitHandlers()
     registerReferencePagesHandlers()
     registerStoryDraftHandlers()
+    registerMatteHandlers()
 
     app.on('activate', function () {
         if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -32,6 +32,8 @@ export function collectReferencedAssetPaths(
             add(panel.mangaProtrudePath)
             add(panel.backgroundImagePath)
             add(panel.fgTonePath)
+            add(panel.midTonePath)
+            add(panel.matteMaskPath)
             for (const h of panel.novelai?.history ?? []) add(h.relativePath)
             for (const r of panel.novelai?.preciseRefs ?? []) {
                 if (r.source === 'composite') add(r.id)

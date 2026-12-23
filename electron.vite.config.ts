@@ -4,7 +4,16 @@ import { resolve } from 'path'
 
 export default defineConfig({
     main: {
-        plugins: [externalizeDepsPlugin()]
+        plugins: [externalizeDepsPlugin()],
+        build: {
+            rollupOptions: {
+                // matteWorker は人物切り分けを動かす別プロセスの入口（utilityProcess.fork で起動）
+                input: {
+                    index: resolve('src/main/index.ts'),
+                    matteWorker: resolve('src/main/matteWorker.ts')
+                }
+            }
+        }
     },
     preload: {
         plugins: [externalizeDepsPlugin()]

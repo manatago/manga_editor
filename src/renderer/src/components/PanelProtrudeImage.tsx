@@ -24,10 +24,14 @@ import { ALL_EDGES, clockwise, protrudeInset, protrudeRegions } from '../utils/o
  * ・人物は枠線の手前（枠の上）に描かれる＝枠を突き破ったように見える
  * 切り抜き未生成の間は imagePath で代用する。
  */
-export const PanelProtrudeImage: React.FC<{
-    panel: Panel
-    projectPath: string | null
-}> = ({ panel, projectPath }) => {
+/** 自動切り分けで作った人物の切り抜きを使うコマか（.ora のコマは従来どおりの経路） */
+export const isMatteOn = (panel: Panel): boolean => !!panel.imageMatte && !!panel.protrudeImagePath && !!panel.imagePath
+
+/**
+ * 人物の切り抜きを、コマの主画像と同じ位置・同じ見た目（グレー・明るさ・コントラスト・彩度・ぼかし）で描く画像ノード。
+ * 置き場所（コマの中／枠の外）とクリップは呼ぶ側が決める。
+ */
+const PersonImage: React.FC<{ panel: Panel; projectPath: string | null }> = ({ panel, projectPath }) => {
     // 漫画化 ON のときは人物漫画版を優先。なければ切り抜き、それも無ければ元画像で代用
     const useManga = !!panel.isManga && !!panel.mangaProtrudePath
     const sourcePath = useManga ? panel.mangaProtrudePath! : panel.protrudeImagePath || panel.imagePath
@@ -44,19 +48,27 @@ export const PanelProtrudeImage: React.FC<{
     const [image] = useImage(imageUrl)
     const imgRef = useRef<Konva.Image>(null)
 
-    // グレースケール／ぼかしはコマ本体と同じ見た目にそろえる（フィルタ適用には cache が必要）
+    // コマ本体（PanelItem の主画像）と同じ調整をかける。背景用のぼかし（protrudeBgBlur）は人物にはかけない
+    const blur = panel.blurRadius ?? 0
+    const brightness = (panel.imageBrightness ?? 0) + (panel.isGrayscale ? (panel.grayscaleBrightness ?? 0) : 0)
+    const contrast = panel.imageContrast ?? 0
+    const saturation = panel.isGrayscale ? 0 : (panel.imageSaturation ?? 0)
+    const hasAdjust = !!panel.isGrayscale || blur > 0 || brightness !== 0 || contrast !== 0 || saturation !== 0
+
+    // フィルタ適用には cache が必要
     useEffect(() => {
         const node = imgRef.current
         if (!node) return
         node.clearCache()
-        if (image && (panel.isGrayscale || (panel.blurRadius ?? 0) > 0)) {
-            node.cache()
-        }
+        if (image && hasAdjust) node.cache()
     }, [
         image,
+        hasAdjust,
         panel.isGrayscale,
-        panel.grayscaleBrightness,
-        panel.blurRadius,
+        brightness,
+        contrast,
+        saturation,
+        blur,
         panel.imageFlipX,
         panel.imageScale,
         panel.imageRotation,
@@ -68,13 +80,62 @@ export const PanelProtrudeImage: React.FC<{
         panel.mangaProtrudePath
     ])
 
-    if (!panel.imageProtrude || !panel.imagePath || !image) return null
+    if (!image) return null
+    const sign = panel.imageFlipX ? -1 : 1
+    const scale = panel.imageScale ?? 1
+    return (
+        <KonvaImage
+            ref={imgRef}
+            image={image}
+            x={panel.imageX ?? 0}
+            y={panel.imageY ?? 0}
+            offsetX={image.width / 2}
+            offsetY={image.height / 2}
+            scaleX={sign * scale}
+            scaleY={scale}
+            rotation={panel.imageRotation ?? 0}
+            filters={[
+                ...(panel.isGrayscale ? [Konva.Filters.Grayscale] : []),
+                ...(brightness !== 0 ? [Konva.Filters.Brighten] : []),
+                ...(contrast !== 0 ? [Konva.Filters.Contrast] : []),
+                ...(saturation !== 0 ? [Konva.Filters.HSV] : []),
+                ...(blur > 0 ? [Konva.Filters.Blur] : [])
+            ]}
+            brightness={brightness}
+            contrast={contrast}
+            saturation={saturation}
+            blurRadius={blur}
+            listening={false}
+        />
+    )
+}
 
-    // はみ出してよい範囲（コマのローカル座標）。辺を絞ったとき、または gousei の .ora のコマ（外だけに描く）でクリップする。
-    // 外だけに描かないときは、コマの中も含める（これまでどおり、枠の内側でも切り抜きを上に重ねる）
+/**
+ * コマの中の人物（自動切り分けのコマ用）。PanelItem のクリップ済みグループの中、
+ * 「背景 → 間のトーン・エフェクト」の上、前面トーンの下に置く。
+ */
+export const PanelPersonLayer: React.FC<{ panel: Panel; projectPath: string | null }> = ({ panel, projectPath }) => {
+    if (!isMatteOn(panel)) return null
+    // 漫画化 ON なのに漫画化した人物がまだ無い間は描かない（漫画化前の絵が上に乗ってしまうため）
+    if (panel.isManga && !panel.mangaProtrudePath) return null
+    return <PersonImage panel={panel} projectPath={projectPath} />
+}
+
+export const PanelProtrudeImage: React.FC<{
+    panel: Panel
+    projectPath: string | null
+}> = ({ panel, projectPath }) => {
+    if (!panel.imageProtrude || !panel.imagePath) return null
+    const matte = isMatteOn(panel)
+    if (matte && panel.isManga && !panel.mangaProtrudePath) return null
+
+    // はみ出してよい範囲（コマのローカル座標）。辺を絞ったとき、または「外だけに描く」コマでクリップする。
+    // 外だけに描くのは、gousei の .ora のコマと、自動切り分けのコマ（コマの中の人物は PanelPersonLayer が描く）。
+    // それ以外は、コマの中も含める（これまでどおり、枠の内側でも切り抜きを上に重ねる）
+    const outsideOnly = !!panel.protrudeOutsideOnly || matte
     const edges = panel.protrudeEdges ?? ALL_EDGES
     const allEdges = (['top', 'right', 'bottom', 'left'] as const).every(k => edges[k])
-    const needClip = !allEdges || !!panel.protrudeOutsideOnly
+    const needClip = !allEdges || outsideOnly
     const clipFunc = needClip
         ? (ctx: Konva.Context) => {
             const pts = getPanelPoints(panel)
@@ -86,12 +147,9 @@ export const PanelProtrudeImage: React.FC<{
             }
             // 向きをそろえて足す（逆向きが重なると nonzero で打ち消され、枠線の内側半分が人物の上に透けていた）
             for (const r of protrudeRegions(pts, edges, protrudeInset(panel.strokeWidth))) poly(r)
-            if (!panel.protrudeOutsideOnly) poly(clockwise(pts))
+            if (!outsideOnly) poly(clockwise(pts))
         }
         : undefined
-
-    const sign = panel.imageFlipX ? -1 : 1
-    const scale = panel.imageScale ?? 1
 
     return (
         <Group
@@ -103,24 +161,7 @@ export const PanelProtrudeImage: React.FC<{
             listening={false}
             clipFunc={clipFunc}
         >
-            <KonvaImage
-                ref={imgRef}
-                image={image}
-                x={panel.imageX ?? 0}
-                y={panel.imageY ?? 0}
-                offsetX={image.width / 2}
-                offsetY={image.height / 2}
-                scaleX={sign * scale}
-                scaleY={scale}
-                rotation={panel.imageRotation ?? 0}
-                filters={[
-                    ...(panel.isGrayscale ? [Konva.Filters.Grayscale, Konva.Filters.Brighten] : []),
-                    ...((panel.blurRadius ?? 0) > 0 ? [Konva.Filters.Blur] : [])
-                ]}
-                brightness={panel.isGrayscale ? (panel.grayscaleBrightness ?? 0) : 0}
-                blurRadius={panel.blurRadius ?? 0}
-                listening={false}
-            />
+            <PersonImage panel={panel} projectPath={projectPath} />
         </Group>
     )
 }

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react'
 import { useMangaStore } from '../store/useMangaStore'
 import { MagicWandEditorModal } from './MagicWandEditorModal'
+import { refreshMangaPerson } from '../utils/matte/personCutout'
 
 /**
  * コマ画像のマジックワンド編集モーダル。
@@ -28,7 +29,7 @@ export const PanelWandEditor: React.FC = () => {
     // はみ出しモードの時は「はみ出し用の切り抜き(protrudeImagePath)」を編集する。
     // こうすると枠内の元画像(imagePath, 背景つき)は無傷のまま、枠外へ出る人物の
     // シルエットだけをワンドで詰められる。
-    const editingProtrude = !!panel?.imageProtrude
+    const editingProtrude = !!panel?.imageProtrude || (!!panel?.imageMatte && !!panel?.protrudeImagePath)
     const sourcePath = editingProtrude ? panel?.protrudeImagePath || panel?.imagePath : panel?.imagePath
 
     const imageUrl = useMemo(() => {
@@ -57,6 +58,8 @@ export const PanelWandEditor: React.FC = () => {
         const { relativePath } = await window.electron.saveWandPng(currentProjectPath, sub, base, dataUrl)
         // はみ出し中は切り抜き側を差し替え、通常時は元画像を差し替える
         updatePanel(panel.id, editingProtrude ? { protrudeImagePath: relativePath } : { imagePath: relativePath }, true)
+        // 漫画化 ON の自動切り分けコマは、手直しした形で漫画化した人物も作り直す
+        if (editingProtrude && panel.imageMatte) void refreshMangaPerson(panel.id)
         closePanelWandEditor()
     }
 

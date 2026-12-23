@@ -29,11 +29,21 @@
       "target": [
         "dmg"
       ],
-      "category": "public.app-category.graphics-design"
+      "category": "public.app-category.graphics-design",
+      "files": [
+        "!node_modules/onnxruntime-node/bin/**/win32/**",
+        "!node_modules/onnxruntime-node/bin/**/linux/**",
+        "!node_modules/onnxruntime-node/bin/**/darwin/x64/**"
+      ]
     },
     "win": {
       "target": [
         "nsis"
+      ],
+      "files": [
+        "!node_modules/onnxruntime-node/bin/**/darwin/**",
+        "!node_modules/onnxruntime-node/bin/**/linux/**",
+        "!node_modules/onnxruntime-node/bin/**/win32/arm64/**"
       ]
     },
     "nsis": {
@@ -55,7 +65,11 @@
           "type": "file"
         }
       ]
-    }
+    },
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/**",
+      "node_modules/onnxruntime-common/**"
+    ]
   },
   "keywords": [],
   "author": "",
@@ -100,6 +114,7 @@
     "framer-motion": "^12.35.1",
     "konva": "^10.2.0",
     "lucide-react": "^0.577.0",
+    "onnxruntime-node": "^1.31.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-konva": "^19.2.3",
