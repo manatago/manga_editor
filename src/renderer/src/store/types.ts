@@ -46,8 +46,11 @@ export interface PromptPair {
 }
 
 export interface PanelImagePrompts {
+    /** コマ全体を 1 枚で作るプロンプト（基本はこれを使う。古いデータには無い） */
+    whole?: PromptPair
+    /** 背景だけ */
     background: PromptPair
-    /** 人物ごと（触れ合っている人物は「A＋B」でまとめる） */
+    /** 合成用の人物ごと（触れ合っている人物は「A＋B」でまとめる） */
     characters: (PromptPair & { name: string })[]
 }
 

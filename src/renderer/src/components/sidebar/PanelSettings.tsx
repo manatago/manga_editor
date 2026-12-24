@@ -9,7 +9,6 @@ import { ALL_EDGES, type ProtrudeEdge } from '../../utils/ora/protrudeClip'
 import { SliderField } from './SliderField'
 import { setPanelImage } from '../../store/panelImage'
 import { protrudePlanLabel } from '../../utils/chapters'
-import { PanelImagePromptsView } from '../ScriptEditor/PanelImagePromptsView'
 import { PanelMatteSection } from './PanelMatteSection'
 import { isMatteOn } from '../PanelProtrudeImage'
 
@@ -127,9 +126,6 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
                         </button>
                     </div>
                 ) : null}
-                <div className="mt-2">
-                    <PanelImagePromptsView panel={panel} onChange={(next) => updatePanel(panel.id, { imagePrompts: next })} />
-                </div>
             </div>
             <div>
                 <div className="flex items-center justify-between mb-4">
