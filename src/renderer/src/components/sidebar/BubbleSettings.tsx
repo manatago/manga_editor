@@ -22,7 +22,7 @@ const BubbleSettings: React.FC<BubbleSettingsProps> = ({ bubble, updateBubble, r
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
             <div className="flex justify-between items-center mb-4">
-                <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Bubble Settings</h2>
+                <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">吹き出しの設定</h2>
                 <button
                     onClick={() => {
                         const nextClipped = !bubble.isClipped

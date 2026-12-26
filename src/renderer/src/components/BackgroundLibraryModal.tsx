@@ -12,9 +12,11 @@ type LibTab = 'tones' | 'custom-tones' | 'custom'
 interface BackgroundLibraryModalProps {
     isOpen: boolean
     onClose: () => void
+    /** 開いたときに選んでおく適用先（省くと、コマを選んでいれば「コマ・背景」、いなければページ） */
+    initialTarget?: 'panel-bg' | 'panel-mid' | 'panel-fg'
 }
 
-export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ isOpen, onClose }) => {
+export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ isOpen, onClose, initialTarget }) => {
     const currentProjectPath = useMangaStore((s) => s.currentProjectPath)
     const pages = useMangaStore((s) => s.pages)
     const currentPageId = useMangaStore((s) => s.currentPageId)
@@ -61,10 +63,10 @@ export const BackgroundLibraryModal: React.FC<BackgroundLibraryModalProps> = ({ 
 
     useEffect(() => {
         if (isOpen && !prevIsOpen.current) {
-            setApplyTarget(selectedPanel ? 'panel-bg' : 'page')
+            setApplyTarget(selectedPanel ? (initialTarget ?? 'panel-bg') : 'page')
         }
         prevIsOpen.current = isOpen
-    }, [isOpen, selectedPanel])
+    }, [isOpen, selectedPanel, initialTarget])
 
     useEffect(() => {
         if (!isOpen) setLightboxUrl(null)

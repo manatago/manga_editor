@@ -18,7 +18,7 @@ const MaterialSettings: React.FC<MaterialSettingsProps> = ({ material, updateMat
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
             <div className="flex justify-between items-center mb-4">
-                <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Material Settings</h2>
+                <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">素材の設定</h2>
                 <button
                     onClick={() => {
                         const nextClipped = !material.isClipped
@@ -148,7 +148,7 @@ const MaterialSettings: React.FC<MaterialSettingsProps> = ({ material, updateMat
 
                 <div className="pt-2 border-t border-zinc-800">
                     <SliderField
-                        label="白飛び除去 (Alpha Threshold)"
+                        label="白飛び除去"
                         display={material.whiteAlphaThreshold ?? 250}
                         value={material.whiteAlphaThreshold ?? 250}
                         min={0}

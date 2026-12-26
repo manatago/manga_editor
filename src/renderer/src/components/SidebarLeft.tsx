@@ -1,7 +1,8 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Plus, FolderOpen, Download, FileText, ChevronUp, ChevronDown, Plus as PlusIcon, Layout, Trash2, Copy, Eraser, ChevronLeft, Users, Layers, ImagePlus, Grid2x2, Eye, EyeOff, Pencil, Archive, RotateCcw, FileDown, Wand2 } from 'lucide-react'
 import { ReferenceCharactersModal } from './ReferenceCharactersModal'
 import { BackgroundLibraryModal } from './BackgroundLibraryModal'
+import { OPEN_TONE_LIBRARY_EVENT, type ToneLibraryTarget } from './sidebar/PanelToneSlots'
 import { ImageCompositorModal } from './ImageCompositorModal'
 import { FinishPanel } from './FinishPanel'
 import { useMangaStore } from '../store/useMangaStore'
@@ -91,9 +92,22 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
 
     const [referenceModalOpen, setReferenceModalOpen] = useState(false)
     const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false)
+    // 右メニューの「トーン」欄から、適用先を選んだ状態で背景ライブラリを開く
+    const [toneLibraryTarget, setToneLibraryTarget] = useState<ToneLibraryTarget | undefined>(undefined)
+    useEffect(() => {
+        const onOpen = (e: Event): void => {
+            setToneLibraryTarget((e as CustomEvent<ToneLibraryTarget>).detail)
+            setBackgroundLibraryOpen(true)
+        }
+        window.addEventListener(OPEN_TONE_LIBRARY_EVENT, onOpen)
+        return () => window.removeEventListener(OPEN_TONE_LIBRARY_EVENT, onOpen)
+    }, [])
     const [compositorOpen, setCompositorOpen] = useState(false)
     const [finishOpen, setFinishOpen] = useState(false)
     const [toolsOpen, setToolsOpen] = useState(false)
+    const [exportOpen, setExportOpen] = useState(false)
+    const [mosaicOpen, setMosaicOpen] = useState(false)
+    const mosaicShown = mosaicOpen || isMosaicMode || !!selectedMosaic
     // ページ一覧の行。新しいページが上に来る並び（従来どおり）で、章があるときは章の見出しを挟む。
     const pageRows: ({ header: string; key: string } | { page: Page; originalIdx: number })[] = []
     if (chapters.length === 0) {
@@ -147,17 +161,66 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                     </div>
                 ) : (
                     <div className="space-y-4">
-                        {/* ツールメニュー（トグル） */}
+                        {/* 作る道具（トグル） */}
                         <div>
                             <button
                                 type="button"
                                 onClick={() => setToolsOpen((v) => !v)}
                                 className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 transition-colors text-zinc-300 hover:text-zinc-50 text-sm font-bold"
                             >
-                                <span>ツール</span>
+                                <span>作る道具</span>
                                 <ChevronDown size={15} className={`transition-transform duration-200 ${toolsOpen ? 'rotate-180' : ''}`} />
                             </button>
                             {toolsOpen && (
+                                <div className="mt-2 space-y-1.5 px-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setReferenceModalOpen(true)}
+                                        className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-violet-950/40 hover:bg-violet-900/40 border border-violet-800/40 transition-colors text-violet-200 hover:text-violet-100 text-xs font-bold"
+                                    >
+                                        <Users size={15} />
+                                        <span>参照キャラクター</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => { setToneLibraryTarget(undefined); setBackgroundLibraryOpen(true) }}
+                                        className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-sky-950/40 hover:bg-sky-900/40 border border-sky-800/40 transition-colors text-sky-200 hover:text-sky-100 text-xs font-bold"
+                                    >
+                                        <Layers size={15} />
+                                        <span>背景ライブラリ</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCompositorOpen(true)}
+                                        className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-pink-950/40 hover:bg-pink-900/40 border border-pink-900/40 transition-colors text-pink-100 hover:text-pink-50 text-xs font-bold"
+                                    >
+                                        <ImagePlus size={15} />
+                                        <span>背景＋人物の合成</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFinishOpen((v) => !v)}
+                                        className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-indigo-950/40 hover:bg-indigo-900/40 border border-indigo-800/40 transition-colors text-indigo-200 hover:text-indigo-100 text-xs font-bold"
+                                        title="作品のコマを、同じ設定で白・トーン・黒ベタと網点の絵にそろえます"
+                                    >
+                                        <Wand2 size={15} />
+                                        <span>仕上げをそろえる</span>
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* 書き出し（トグル） */}
+                        <div>
+                            <button
+                                type="button"
+                                onClick={() => setExportOpen((v) => !v)}
+                                className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 transition-colors text-zinc-300 hover:text-zinc-50 text-sm font-bold"
+                            >
+                                <span>書き出し</span>
+                                <ChevronDown size={15} className={`transition-transform duration-200 ${exportOpen ? 'rotate-180' : ''}`} />
+                            </button>
+                            {exportOpen && (
                                 <div className="mt-2 space-y-1.5 px-1">
                                     {/* 書き出し形式トグル。JPEG はファイルサイズが軽い（透過は不可） */}
                                     <div className="flex items-center gap-1 p-0.5 rounded-lg bg-zinc-800 border border-zinc-700">
@@ -221,47 +284,21 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                                         <FileText size={15} />
                                         <span>セリフ一覧 TXT</span>
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setReferenceModalOpen(true)}
-                                        className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-violet-950/40 hover:bg-violet-900/40 border border-violet-800/40 transition-colors text-violet-200 hover:text-violet-100 text-xs font-bold"
-                                    >
-                                        <Users size={15} />
-                                        <span>参照キャラクター</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setBackgroundLibraryOpen(true)}
-                                        className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-sky-950/40 hover:bg-sky-900/40 border border-sky-800/40 transition-colors text-sky-200 hover:text-sky-100 text-xs font-bold"
-                                    >
-                                        <Layers size={15} />
-                                        <span>背景ライブラリ</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setCompositorOpen(true)}
-                                        className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-pink-950/40 hover:bg-pink-900/40 border border-pink-900/40 transition-colors text-pink-100 hover:text-pink-50 text-xs font-bold"
-                                    >
-                                        <ImagePlus size={15} />
-                                        <span>背景＋人物の合成</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setFinishOpen((v) => !v)}
-                                        className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-indigo-950/40 hover:bg-indigo-900/40 border border-indigo-800/40 transition-colors text-indigo-200 hover:text-indigo-100 text-xs font-bold"
-                                        title="作品のコマを、同じ設定で白・トーン・黒ベタと網点の絵にそろえます"
-                                    >
-                                        <Wand2 size={15} />
-                                        <span>仕上げをそろえる</span>
-                                    </button>
                                 </div>
                             )}
                         </div>
 
-                        {/* Mosaic controls */}
+                        {/* モザイク。ふだんは見出しだけ。描いている間と、領域を選んでいる間は自動で開く */}
                         <div className="border-t border-zinc-800 pt-2 space-y-2">
                                 <div className="flex items-center justify-between px-1">
-                                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">モザイク</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setMosaicOpen((v) => !v)}
+                                        className="flex-1 flex items-center gap-1.5 text-left text-[10px] font-bold text-zinc-500 hover:text-zinc-300 tracking-widest"
+                                    >
+                                        <ChevronDown size={13} className={`transition-transform duration-200 ${mosaicShown ? '' : '-rotate-90'}`} />
+                                        <span>モザイク</span>
+                                    </button>
                                     <button
                                         type="button"
                                         onClick={() => setMosaicVisible(!mosaicVisible)}
@@ -271,6 +308,7 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                                         {mosaicVisible ? <Eye size={14} /> : <EyeOff size={14} />}
                                     </button>
                                 </div>
+                                {mosaicShown && (<>
                                 <button
                                     type="button"
                                     onClick={() => setIsMosaicMode(!isMosaicMode)}
@@ -365,11 +403,12 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                                         </div>
                                     </div>
                                 )}
+                                </>)}
                         </div>
 
                         <div className="space-y-1">
                             <div className="flex items-center justify-between px-3 mb-2">
-                                <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">Pages</h2>
+                                <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest">ページ</h2>
                             </div>
 
                             <div className="grid grid-cols-2 gap-2 mb-4 px-1">
@@ -385,7 +424,7 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                                     className="flex flex-col items-center justify-center gap-1 p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-all text-xs font-bold border border-zinc-700"
                                 >
                                     <Layout size={16} />
-                                    <span>Template</span>
+                                    <span>テンプレート</span>
                                 </button>
                             </div>
 
@@ -520,6 +559,7 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
             />
             <BackgroundLibraryModal
                 isOpen={backgroundLibraryOpen}
+                initialTarget={toneLibraryTarget}
                 onClose={() => setBackgroundLibraryOpen(false)}
             />
             <FinishPanel isOpen={finishOpen} onClose={() => setFinishOpen(false)} />

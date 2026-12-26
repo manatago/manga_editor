@@ -26,7 +26,7 @@ const PageSettings: React.FC<PageSettingsProps> = ({ currentPage, currentPageId,
     return (
         <div className="space-y-8 animate-in fade-in duration-300">
             <div>
-                <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-4">Page Settings</h2>
+                <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-4">ページの設定</h2>
                 <div className="space-y-6">
                     <div>
                         <label className="text-xs text-zinc-400 block mb-3">キャンバスサイズ</label>
@@ -112,7 +112,7 @@ const PageSettings: React.FC<PageSettingsProps> = ({ currentPage, currentPageId,
                         </div>
                         <div className="mt-4 space-y-4">
                             <div>
-                                <label className="text-[10px] text-zinc-500 uppercase block mb-1">Custom Color</label>
+                                <label className="text-[10px] text-zinc-500 uppercase block mb-1">色を指定</label>
                                 <input
                                     type="color"
                                     value={currentPage?.backgroundColor || '#ffffff'}
@@ -135,15 +135,15 @@ const PageSettings: React.FC<PageSettingsProps> = ({ currentPage, currentPageId,
                             </div>
 
                             <div className="pt-2 border-t border-zinc-800">
-                                <label className="text-[10px] text-zinc-500 uppercase block mb-2">Gradient</label>
+                                <label className="text-[10px] text-zinc-500 uppercase block mb-2">グラデーション</label>
                                 <select
                                     value={currentPage?.bgGradientType || 'none'}
                                     onChange={(e) => currentPageId && updatePage(currentPageId, { bgGradientType: e.target.value as GradientType })}
                                     className="w-full bg-zinc-900 border border-zinc-800 rounded p-2 text-xs text-zinc-50 focus:outline-none focus:border-blue-500/50"
                                 >
-                                    <option value="none">None</option>
-                                    <option value="linear">Linear</option>
-                                    <option value="radial">Radial</option>
+                                    <option value="none">なし</option>
+                                    <option value="linear">線形</option>
+                                    <option value="radial">放射</option>
                                 </select>
                             </div>
 
@@ -151,7 +151,7 @@ const PageSettings: React.FC<PageSettingsProps> = ({ currentPage, currentPageId,
                                 <div className="space-y-4 pt-2 animate-in fade-in slide-in-from-top-2 duration-200">
                                     <div className="grid grid-cols-2 gap-4">
                                         <div>
-                                            <label className="text-[10px] text-zinc-500 uppercase block mb-1">Start Color</label>
+                                            <label className="text-[10px] text-zinc-500 uppercase block mb-1">開始色</label>
                                             <input
                                                 type="color"
                                                 value={currentPage.bgGradientStartColor || currentPage.backgroundColor || '#ffffff'}
@@ -160,7 +160,7 @@ const PageSettings: React.FC<PageSettingsProps> = ({ currentPage, currentPageId,
                                             />
                                         </div>
                                         <div>
-                                            <label className="text-[10px] text-zinc-500 uppercase block mb-1">End Color</label>
+                                            <label className="text-[10px] text-zinc-500 uppercase block mb-1">終了色</label>
                                             <input
                                                 type="color"
                                                 value={currentPage.bgGradientEndColor || '#ffffff'}
@@ -189,7 +189,7 @@ const PageSettings: React.FC<PageSettingsProps> = ({ currentPage, currentPageId,
             </div>
 
             <div className="pt-4 border-t border-zinc-800">
-                <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-4">Speech Bubbles</h2>
+                <h2 className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest mb-4">吹き出し・素材</h2>
                 <button
                     onClick={() => addBubble({ x: 100, y: 100 })}
                     className="w-full py-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-bold transition-all border border-zinc-700 flex items-center justify-center gap-2 group"

@@ -89,7 +89,7 @@ export const PanelMatteSection: React.FC<{ panel: Panel }> = ({ panel }) => {
                     </button>
 
                     <div className="space-y-2 pt-1">
-                        <h5 className="text-[10px] font-bold text-zinc-300">背景</h5>
+                        <h5 className="text-[10px] font-bold text-zinc-300">元の絵の背景</h5>
                         <button
                             className={TOGGLE(!!panel.matteHideBg)}
                             onClick={() => updatePanel(panel.id, { matteHideBg: !panel.matteHideBg })}

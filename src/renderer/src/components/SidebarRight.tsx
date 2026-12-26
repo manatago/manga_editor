@@ -58,12 +58,12 @@ const SidebarRight: React.FC<{ onOpenSettings?: () => void }> = ({ onOpenSetting
         <div className="w-80 bg-zinc-950/90 backdrop-blur-xl border-l border-zinc-900 flex flex-col h-full shadow-2xl relative z-10">
             <div className="p-4 border-b border-zinc-900/50 bg-black/20 flex-shrink-0 flex items-center gap-3">
                 <div>
-                    <h2 className="text-xs font-bold text-zinc-100">Properties</h2>
+                    <h2 className="text-xs font-bold text-zinc-100">設定</h2>
                     <p className="text-[10px] text-zinc-500">{
-                        selectedBubble ? 'speech bubble options' :
-                        selectedMaterial ? 'material options' :
-                        selectedPanel ? 'panel options' :
-                        'page options'
+                        selectedBubble ? '吹き出し' :
+                        selectedMaterial ? '素材' :
+                        selectedPanel ? 'コマ' :
+                        'ページ'
                     }</p>
                 </div>
                 <button
