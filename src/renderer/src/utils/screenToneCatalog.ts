@@ -1089,6 +1089,86 @@ function sparkleTone(seed: number, inverse: boolean): string {
     return svgDoc(T, T, withHoles(T, T, dotsBody(latticeDots(3, T, T, () => r), T, T), shapes))
 }
 
+/** 光の筋（細長い十字＋短い斜めの筋）。原点中心・縦横の筋の長さ 5 */
+function glintDef(id: string, color: string): string {
+    const ray = 'M0 -5C0.12 -0.7 0.7 -0.12 5 0C0.7 0.12 0.12 0.7 0 5C-0.12 0.7 -0.7 0.12 -5 0C-0.7 -0.12 -0.12 -0.7 0 -5Z'
+    return `<g id="${id}" fill="${color}"><path d="${ray}"/><path d="${ray}" transform="rotate(45) scale(0.45)"/></g>`
+}
+
+/**
+ * キラキラ（光の玉）。網点の地に、ふわっと白く抜ける光の玉を大小ちらし、大きい玉には十字の光の筋を入れる。
+ * 少女漫画でよく使う「輝いている空気」のトーン。density は地の濃さ。
+ */
+function kiraGlow(seed: number, density: number): string {
+    const T = 168
+    const a = 3
+    const rnd = mkRnd(seed)
+    const glows: { x: number; y: number; r: number }[] = []
+    for (const p of scatterPoints(rnd, T, T, 42)) {
+        const u = rnd()
+        glows.push({ x: p.x, y: p.y, r: 8 + u * 13 })
+    }
+    // 光の玉の中心ほど網点を小さくして白く抜く（外側へなだらかに地の濃さへ戻る）
+    const densityAt = (x: number, y: number): number => {
+        let k = 1
+        for (const g of glows) {
+            const d = Math.hypot(torDist(x - g.x, T), torDist(y - g.y, T))
+            k = Math.min(k, smoothstep(g.r * 0.2, g.r * 1.25, d))
+        }
+        return density * k
+    }
+    const ground = dotsBody(latticeDots(a, T, T, (x, y) => amiRadius(a, densityAt(x, y))), T, T)
+    // 光の筋（白抜き）。大きい玉は長い筋、小さい玉は筋なし。地の上にも小さなきらめきを足す
+    let holes = `<defs>${glintDef('g', '#000')}</defs>`
+    for (const g of glows) {
+        if (g.r < 12) continue
+        const s = (g.r * 1.9) / 5
+        for (const [px, py] of wrapPositions(g.x, g.y, 5 * s, T, T)) {
+            holes += `<use href="#g" transform="translate(${n1(px)} ${n1(py)}) scale(${n2(s)})"/>`
+        }
+    }
+    for (const p of scatterPoints(rnd, T, T, 20)) {
+        if (glows.some((g) => Math.hypot(torDist(p.x - g.x, T), torDist(p.y - g.y, T)) < g.r * 1.3)) continue
+        const s = 0.5 + rnd() * 0.9
+        for (const [px, py] of wrapPositions(p.x, p.y, 5 * s, T, T)) {
+            holes += `<use href="#g" transform="translate(${n1(px)} ${n1(py)}) scale(${n2(s)})"/>`
+        }
+    }
+    return svgDoc(T, T, withHoles(T, T, ground, holes))
+}
+
+/** キラキラ（大小の光）。白地に、大きな光の筋・小さなきらめき・輪・点をちらす。重ねる絵を隠しにくい */
+function kiraBurst(seed: number): string {
+    const T = 192
+    const rnd = mkRnd(seed)
+    let out = `<defs>${glintDef('g', INK)}</defs>`
+    const big: TonePt[] = scatterPoints(rnd, T, T, 62)
+    for (const p of big) {
+        const s = 2.6 + rnd() * 2.2
+        for (const [px, py] of wrapPositions(p.x, p.y, 5 * s, T, T)) {
+            out += `<use href="#g" transform="translate(${n1(px)} ${n1(py)}) scale(${n2(s)})"/>`
+        }
+    }
+    const dots: ToneDot[] = []
+    let rings = ''
+    for (const p of scatterPoints(rnd, T, T, 17)) {
+        if (big.some((b) => Math.hypot(torDist(p.x - b.x, T), torDist(p.y - b.y, T)) < 16)) continue
+        const u = rnd()
+        if (u < 0.5) {
+            const s = 0.5 + rnd() * 1.1
+            for (const [px, py] of wrapPositions(p.x, p.y, 5 * s, T, T)) {
+                out += `<use href="#g" transform="translate(${n1(px)} ${n1(py)}) scale(${n2(s)})"/>`
+            }
+        } else if (u < 0.68) {
+            const r = 1.6 + rnd() * 2.6
+            for (const [px, py] of wrapPositions(p.x, p.y, r + 1, T, T)) rings += `<circle cx="${n1(px)}" cy="${n1(py)}" r="${n1(r)}"/>`
+        } else {
+            dots.push({ x: p.x, y: p.y, r: 0.4 + rnd() * 0.9 })
+        }
+    }
+    return svgDoc(T, T, `${out}<g fill="none" stroke="${INK}" stroke-width="0.6">${rings}</g>${dotsBody(dots, T, T)}`)
+}
+
 /** シャボン玉・泡（大小の輪っか＋ハイライト） */
 function bubbles(seed: number): string {
     const T = 144
@@ -1492,6 +1572,9 @@ add('st-fx-speed-v', 'スピード線（縦）', speedLines(9592, true))
 add('st-fx-rain', '雨', rain(9601))
 add('st-fx-petal', '花びら', scatterTone(9611, 96, 'petal', false, { minDist: 15, sMin: 0.7, sMax: 1.4, rot: 180 }))
 add('st-fx-water', '水面', scatterTone(9621, 96, 'ripple', false, { minDist: 12, sMin: 0.6, sMax: 1.4, rot: 0 }))
+add('st-fx-kira-glow', 'キラキラ（光の玉）', kiraGlow(9701, 0.3))
+add('st-fx-kira-glow-deep', 'キラキラ（光の玉・濃いめ）', kiraGlow(9702, 0.5))
+add('st-fx-kira-burst', 'キラキラ（大小の光）', kiraBurst(9703))
 
 const catalogById = new Map(SCREEN_TONE_CATALOG.map((e) => [e.id, e]))
 

@@ -12,6 +12,7 @@ import { FocusLines } from './effects/FocusLines'
 import { RainEffect } from './effects/RainEffect'
 import { SpeedLines } from './effects/SpeedLines'
 import { SoapBubbles } from './effects/SoapBubbles'
+import { SparkleEffect } from './effects/SparkleEffect'
 import { StippleCircles } from './effects/StippleCircles'
 import { SandStorm } from './effects/SandStorm'
 import { GloomLines } from './effects/GloomLines'
@@ -132,6 +133,7 @@ export const PanelItem: React.FC<{
             <RainEffect panel={panel} points={points} />
             <SpeedLines panel={panel} points={points} />
             <SoapBubbles panel={panel} points={points} />
+            <SparkleEffect panel={panel} points={points} />
             <StippleCircles panel={panel} points={points} />
             <SandStorm panel={panel} points={points} />
             <GloomLines panel={panel} points={points} />

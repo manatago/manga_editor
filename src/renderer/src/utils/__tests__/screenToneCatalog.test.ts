@@ -103,7 +103,7 @@ describe('内蔵スクリーントーンの一覧', () => {
 
     it('追加分のトーンが入っている', () => {
         expect(SCREEN_TONE_CATALOG.length).toBeGreaterThan(LEGACY_IDS.length + 100)
-        for (const id of ['st-ami-60-10', 'st-grad-ami-60-down', 'st-sand-30', 'st-kake-2', 'st-mansen-d45-20', 'st-tex-wood', 'st-pat-houndstooth', 'st-fx-starry']) {
+        for (const id of ['st-ami-60-10', 'st-grad-ami-60-down', 'st-sand-30', 'st-kake-2', 'st-mansen-d45-20', 'st-tex-wood', 'st-pat-houndstooth', 'st-fx-starry', 'st-fx-kira-glow', 'st-fx-kira-glow-deep', 'st-fx-kira-burst']) {
             expect(getScreenToneDataUrl(id)).toBeTruthy()
         }
     })

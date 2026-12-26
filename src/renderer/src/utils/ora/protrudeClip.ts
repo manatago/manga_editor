@@ -96,3 +96,29 @@ export function protrudeRegions(points: number[], edges: ProtrudeEdges, inset = 
     }
     return out.map(clockwise)
 }
+
+/**
+ * コマの中に置いた絵の四隅（コマの座標）。絵の中心が (cx, cy)、倍率 scale、回転 rotationDeg（度）。
+ * トーンをコマの外へ出すとき、「絵のある範囲」までに限るために使う。
+ * @returns [x0, y0, x1, y1, x2, y2, x3, y3]（時計回り）
+ */
+export function imageQuad(cx: number, cy: number, width: number, height: number, scale: number, rotationDeg: number): number[] {
+    const hw = (width * Math.abs(scale)) / 2, hh = (height * Math.abs(scale)) / 2
+    const r = (rotationDeg * Math.PI) / 180
+    const cos = Math.cos(r), sin = Math.sin(r)
+    const out: number[] = []
+    for (const [dx, dy] of [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]) {
+        out.push(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
+    }
+    return out
+}
+
+/** 多角形を囲む四角 */
+export function boundsOf(poly: number[]): { x: number; y: number; width: number; height: number } {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (let i = 0; i < poly.length; i += 2) {
+        x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i])
+        y0 = Math.min(y0, poly[i + 1]); y1 = Math.max(y1, poly[i + 1])
+    }
+    return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
+}

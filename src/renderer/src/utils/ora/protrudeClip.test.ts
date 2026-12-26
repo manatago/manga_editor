@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clockwise, edgeSide, protrudeInset, protrudeRegions, signedArea2, PROTRUDE_SEAM_MARGIN } from './protrudeClip'
+import { boundsOf, clockwise, edgeSide, imageQuad, protrudeInset, protrudeRegions, signedArea2, PROTRUDE_SEAM_MARGIN } from './protrudeClip'
 
 /** 点が多角形の中か（偶奇） */
 const inside = (pts: number[], x: number, y: number): boolean => {
@@ -99,5 +99,23 @@ describe('protrudeInset', () => {
         // 線（y=-2..2）の内側の縁 y=2 より内側の y=3 まで人物の範囲に入る
         expect(inAny(r, 50, 3)).toBe(true)
         expect(inAny(r, 50, 2 + PROTRUDE_SEAM_MARGIN + 1)).toBe(false)
+    })
+})
+
+describe('imageQuad / boundsOf（トーンをコマの外へ出す範囲）', () => {
+    it('回転なしなら、中心から倍率をかけた半分ずつの四角になる', () => {
+        expect(imageQuad(100, 50, 200, 100, 0.5, 0)).toEqual([50, 25, 150, 25, 150, 75, 50, 75])
+    })
+
+    it('90 度回すと縦横が入れ替わる', () => {
+        const b = boundsOf(imageQuad(0, 0, 200, 100, 1, 90))
+        expect(b.x).toBeCloseTo(-50)
+        expect(b.y).toBeCloseTo(-100)
+        expect(b.width).toBeCloseTo(100)
+        expect(b.height).toBeCloseTo(200)
+    })
+
+    it('時計回りで返す（クリップで打ち消し合わない）', () => {
+        expect(signedArea2(imageQuad(10, 20, 300, 200, 1.3, 25))).toBeGreaterThan(0)
     })
 })

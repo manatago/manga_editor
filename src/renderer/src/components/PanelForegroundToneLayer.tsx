@@ -9,13 +9,18 @@ interface PanelForegroundToneLayerProps {
     projectPath: string | null
     /** 'fg' = 人物の前面（既定）、'mid' = 背景と人物の間 */
     layer?: 'fg' | 'mid'
+    /**
+     * 描く範囲（コマの座標）。省くとコマの四角いっぱい。
+     * コマの外まで出すときに使う。柄の位置はコマの中と同じ基準でそろえ、端のフェードはかけない。
+     */
+    area?: { x: number; y: number; width: number; height: number }
 }
 
 /**
  * コマの人物画像の前面（上）に重ねるトーン。常に tile モード。
  * layer='mid' のときは、背景と人物の間に重ねるトーン（midTone*）として同じ描き方をする。
  */
-export const PanelForegroundToneLayer: React.FC<PanelForegroundToneLayerProps> = ({ panel, projectPath, layer = 'fg' }) => {
+export const PanelForegroundToneLayer: React.FC<PanelForegroundToneLayerProps> = ({ panel, projectPath, layer = 'fg', area }) => {
     const mid = layer === 'mid'
     const blur = (mid ? panel.midToneBlur : panel.fgToneBlur) ?? 0
     const { patternCanvas, ready } = useTonePattern(mid ? panel.midTonePath : panel.fgTonePath, projectPath, blur)
@@ -36,10 +41,12 @@ export const PanelForegroundToneLayer: React.FC<PanelForegroundToneLayerProps> =
     return (
         <>
             <Rect
-                x={0}
-                y={0}
-                width={w}
-                height={h}
+                x={area ? area.x : 0}
+                y={area ? area.y : 0}
+                width={area ? area.width : w}
+                height={area ? area.height : h}
+                fillPatternX={area ? -area.x : 0}
+                fillPatternY={area ? -area.y : 0}
                 fillPatternImage={patternCanvas as unknown as HTMLImageElement}
                 fillPatternRepeat="repeat"
                 fillPatternScaleX={scale}
@@ -50,7 +57,7 @@ export const PanelForegroundToneLayer: React.FC<PanelForegroundToneLayerProps> =
                 opacity={opacity}
                 listening={false}
             />
-            <ToneFadeOverlay width={w} height={h} fadeDirections={fadeDirections} fadeStrength={fadeStrength} backgroundColor={bgColor} />
+            {!area && <ToneFadeOverlay width={w} height={h} fadeDirections={fadeDirections} fadeStrength={fadeStrength} backgroundColor={bgColor} />}
         </>
     )
 }

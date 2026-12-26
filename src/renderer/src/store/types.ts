@@ -171,6 +171,18 @@ export interface Panel {
     hasBubbleEffect?: boolean
     bubbleEffectDensity?: number
     bubbleEffectOpacity?: number
+    /** キラキラ エフェクト（十字の光を大小ちらす） */
+    hasSparkleEffect?: boolean
+    sparkleCount?: number
+    /** 大きさの倍率（既定 1） */
+    sparkleSize?: number
+    sparkleOpacity?: number
+    /** 光の色（既定は白。白は細い縁取りつき） */
+    sparkleColor?: 'white' | 'black'
+    /** 配置を決める乱数シード（変えると配置が変わる） */
+    sparkleSeed?: number
+    /** コマの外（まわり）まで散らす。「コマからはみ出す」で辺を絞っていれば、その辺の外だけ */
+    sparkleProtrude?: boolean
     /** 点描（砂目）サークル エフェクト */
     hasDotCircles?: boolean
     dotCircleCount?: number
@@ -214,6 +226,8 @@ export interface Panel {
     fgToneOffsetY?: number
     fgToneFadeDirections?: FadeDirection[]
     fgToneFadeStrength?: number
+    /** 「コマからはみ出す」のとき、このトーンもコマの外（絵のある範囲）まで出す */
+    fgToneProtrude?: boolean
     /** 背景と人物の間に重ねるトーン（人物を切り分けたコマ／人物が背景透過の画像のときに使う） */
     midTonePath?: string
     midToneOpacity?: number
@@ -224,6 +238,8 @@ export interface Panel {
     midToneOffsetY?: number
     midToneFadeDirections?: FadeDirection[]
     midToneFadeStrength?: number
+    /** 「コマからはみ出す」のとき、このトーンもコマの外（絵のある範囲）まで出す */
+    midToneProtrude?: boolean
     /** NovelAI 生成用の入力保存（コマ単位） */
     novelai?: NovelAIPanelConfig
     /** このコマに描く内容のメモ（構図・人物・表情・背景）。台本モードで編集し、作画の指示に使う */

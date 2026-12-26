@@ -564,6 +564,19 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
                             ))}
                         </div>
                         <p className="text-[9px] text-zinc-500 leading-relaxed">選んだ辺の外だけに人物が出ます（例: 頭は上を突き破り、下で切れた胴体は枠で切る）。</p>
+                        {/* 対象のトーン（コマ・間／コマ・前面）が入っているときだけ出す。入っていないトーンのボタンは出さない */}
+                        {(panel.midTonePath || panel.fgTonePath) && (<>
+                        <h4 className="text-[10px] font-bold text-blue-400 tracking-wide">トーンもコマの外へ出す</h4>
+                        <div className="grid grid-cols-2 gap-1.5">
+                            {([['midToneProtrude', '人物の後ろのトーン', panel.midTonePath], ['fgToneProtrude', '前面のトーン', panel.fgTonePath]] as const).filter(([, , tonePath]) => !!tonePath).map(([k, label]) => (
+                                <button key={k} onClick={() => updatePanel(panel.id, { [k]: !panel[k] })}
+                                    className={`py-1.5 rounded-lg text-[11px] border transition-all ${panel[k] ? 'bg-blue-600 border-blue-500 text-white' : 'bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}>
+                                    {label}
+                                </button>
+                            ))}
+                        </div>
+                        <p className="text-[9px] text-zinc-500 leading-relaxed">背景ライブラリで「コマ・間」「コマ・前面」に入れたトーンを、上で選んだ辺の外へ、絵のある範囲まで続けます。キラキラなどの画面効果は、それぞれの設定の中で切り替えます。</p>
+                        </>)}
                         {!isMatteOn(panel) && (<>
                         <h4 className="text-[10px] font-bold text-blue-400 tracking-wide">はみ出し時のコマ内背景</h4>
                         <div>
@@ -749,6 +762,52 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
                                     <div className="flex justify-between mb-1"><label className="text-[8px] text-zinc-500 uppercase">不透明度 (Opacity)</label><span className="text-[8px] text-blue-500 font-mono">{Math.round((panel.bubbleEffectOpacity ?? 0.5) * 100)}%</span></div>
                                     <input type="range" min="0.1" max="1" step="0.05" value={panel.bubbleEffectOpacity ?? 0.5} onChange={(e) => updatePanel(panel.id, { bubbleEffectOpacity: parseFloat(e.target.value) })} className="w-full h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-blue-600" />
                                 </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <div>
+                        <button
+                            onClick={() => updatePanel(panel.id, { hasSparkleEffect: !panel.hasSparkleEffect })}
+                            className={`w-full py-2 px-3 rounded-lg border text-[10px] font-bold transition-all flex items-center justify-between ${panel.hasSparkleEffect ? 'bg-blue-600/10 border-blue-600/50 text-blue-400' : 'bg-zinc-800 border-zinc-700 text-zinc-500 hover:text-zinc-300'} `}
+                        >
+                            <span>キラキラ</span>
+                            <div className={`w-2 h-2 rounded-full ${panel.hasSparkleEffect ? 'bg-blue-400 animate-pulse' : 'bg-zinc-700'} `} />
+                        </button>
+
+                        {panel.hasSparkleEffect && (
+                            <div className="mt-4 space-y-4 p-3 bg-zinc-800/50 rounded-lg border border-zinc-800 animate-in fade-in slide-in-from-top-2 duration-200">
+                                <div className="grid grid-cols-2 gap-1.5">
+                                    {([['white', '白い光'], ['black', '黒い光']] as const).map(([c, label]) => (
+                                        <button key={c} onClick={() => updatePanel(panel.id, { sparkleColor: c })}
+                                            className={`py-1.5 rounded-lg text-[11px] border transition-all ${(panel.sparkleColor ?? 'white') === c ? 'bg-blue-600 border-blue-500 text-white' : 'bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}>
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div>
+                                    <div className="flex justify-between mb-1"><label className="text-[8px] text-zinc-500 uppercase">数 (Count)</label><span className="text-[8px] text-blue-500 font-mono">{panel.sparkleCount ?? 24}</span></div>
+                                    <input type="range" min="3" max="120" value={panel.sparkleCount ?? 24} onChange={(e) => updatePanel(panel.id, { sparkleCount: parseInt(e.target.value) })} className="w-full h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-blue-600" />
+                                </div>
+                                <div>
+                                    <div className="flex justify-between mb-1"><label className="text-[8px] text-zinc-500 uppercase">大きさ (Size)</label><span className="text-[8px] text-blue-500 font-mono">{Math.round((panel.sparkleSize ?? 1) * 100)}%</span></div>
+                                    <input type="range" min="0.3" max="3" step="0.05" value={panel.sparkleSize ?? 1} onChange={(e) => updatePanel(panel.id, { sparkleSize: parseFloat(e.target.value) })} className="w-full h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-blue-600" />
+                                </div>
+                                <div>
+                                    <div className="flex justify-between mb-1"><label className="text-[8px] text-zinc-500 uppercase">不透明度 (Opacity)</label><span className="text-[8px] text-blue-500 font-mono">{Math.round((panel.sparkleOpacity ?? 1) * 100)}%</span></div>
+                                    <input type="range" min="0.1" max="1" step="0.05" value={panel.sparkleOpacity ?? 1} onChange={(e) => updatePanel(panel.id, { sparkleOpacity: parseFloat(e.target.value) })} className="w-full h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-blue-600" />
+                                </div>
+                                <button onClick={() => updatePanel(panel.id, { sparkleProtrude: !panel.sparkleProtrude })}
+                                    title="コマのまわりまで光を散らします。「コマからはみ出す」で辺を選んでいれば、その辺の外だけに出ます"
+                                    className={`w-full py-1.5 px-3 rounded-lg text-[11px] border transition-all flex items-center justify-between ${panel.sparkleProtrude ? 'bg-blue-600/10 border-blue-600/50 text-blue-400' : 'bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}>
+                                    <span>コマの外へはみ出す</span>
+                                    <div className={`w-2 h-2 rounded-full ${panel.sparkleProtrude ? 'bg-blue-400' : 'bg-zinc-700'}`} />
+                                </button>
+                                <button onClick={() => updatePanel(panel.id, { sparkleSeed: (panel.sparkleSeed ?? 0) + 1 })}
+                                    className="w-full py-1.5 rounded-lg text-[11px] border bg-zinc-800 border-zinc-700 text-zinc-300 hover:text-white transition-all">
+                                    配置を変える
+                                </button>
+                                <p className="text-[9px] text-zinc-500 leading-relaxed">人物の後ろに入れたいときは「エフェクトを人物の背面に」を ON にします。</p>
                             </div>
                         )}
                     </div>

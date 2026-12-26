@@ -4,7 +4,8 @@ import { Group, Image as KonvaImage } from 'react-konva'
 import useImage from 'use-image'
 import type { Panel } from '../store/types'
 import { getPanelPoints } from './utils/drawPaths'
-import { ALL_EDGES, clockwise, protrudeInset, protrudeRegions } from '../utils/ora/protrudeClip'
+import { ALL_EDGES, boundsOf, clockwise, imageQuad, protrudeInset, protrudeRegions } from '../utils/ora/protrudeClip'
+import { PanelForegroundToneLayer } from './PanelForegroundToneLayer'
 
 /**
  * コマ枠からはみ出させた人物画像。
@@ -167,6 +168,61 @@ export const PanelProtrudeImage: React.FC<{
             clipFunc={clipFunc}
         >
             <PersonImage panel={panel} projectPath={projectPath} />
+        </Group>
+    )
+}
+
+/** このコマで、トーンをコマの外へ出すか（layer: 'mid' = 人物の後ろのトーン、'fg' = 前面のトーン） */
+export const isToneProtrudeOn = (panel: Panel, layer: 'fg' | 'mid'): boolean =>
+    !!panel.imageProtrude && !!panel.imagePath && (layer === 'mid' ? !!panel.midTonePath && !!panel.midToneProtrude : !!panel.fgTonePath && !!panel.fgToneProtrude)
+
+/**
+ * コマの外へ出すトーン。コマの中のトーン（PanelItem が描く）と同じ柄・同じ位置で、コマの外側に続きを描く。
+ * 出す範囲は「はみ出してよい辺の外」かつ「絵のある範囲」。枠線の上には重ねない（枠線の外の縁から始める）。
+ * Canvas 側で、'mid' は はみ出し人物の下、'fg' は はみ出し人物の上に置く。
+ */
+export const PanelToneProtrude: React.FC<{ panel: Panel; projectPath: string | null; layer: 'fg' | 'mid' }> = ({ panel, projectPath, layer }) => {
+    const on = isToneProtrudeOn(panel, layer)
+    // 絵の大きさを知るために読む（コマ本体と同じ URL なので、読み込み済みのものが使われる）
+    const imageUrl = useMemo(() => {
+        if (!on || !panel.imagePath) return ''
+        if (window.electron?.resolveAssetPath && projectPath) {
+            return window.electron.pathToUrl(window.electron.resolveAssetPath(projectPath, panel.imagePath))
+        }
+        return window.electron ? window.electron.pathToUrl(panel.imagePath) : panel.imagePath
+    }, [on, panel.imagePath, projectPath])
+    const [image] = useImage(imageUrl)
+    if (!on || !image) return null
+
+    const quad = imageQuad(panel.imageX ?? 0, panel.imageY ?? 0, image.width, image.height, panel.imageScale ?? 1, panel.imageRotation ?? 0)
+    const edges = panel.protrudeEdges ?? ALL_EDGES
+    const poly = (ctx: Konva.Context, p: number[]) => {
+        ctx.moveTo(p[0], p[1])
+        for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1])
+        ctx.closePath()
+    }
+    return (
+        <Group
+            x={panel.x + panel.width / 2}
+            y={panel.y + panel.height / 2}
+            offsetX={panel.width / 2}
+            offsetY={panel.height / 2}
+            rotation={panel.rotation ?? 0}
+            listening={false}
+            clipFunc={(ctx: Konva.Context) => {
+                ctx.beginPath()
+                // 枠線の外の縁から外側だけ（inset を負にして、辺を線の太さの半分だけ外へずらす）
+                for (const r of protrudeRegions(getPanelPoints(panel), edges, -(panel.strokeWidth ?? 1) / 2)) poly(ctx, r)
+            }}
+        >
+            <Group
+                clipFunc={(ctx: Konva.Context) => {
+                    ctx.beginPath()
+                    poly(ctx, quad)
+                }}
+            >
+                <PanelForegroundToneLayer panel={panel} projectPath={projectPath} layer={layer} area={boundsOf(quad)} />
+            </Group>
         </Group>
     )
 }
