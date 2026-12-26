@@ -105,8 +105,8 @@ const api: Window['electron'] = {
     startDragFile: (absolutePath: string) => ipcRenderer.send('start-drag-file', absolutePath),
     saveWandPng: (projectPath: string, assetsSubPath: string, baseName: string, data: string) =>
         ipcRenderer.invoke('save-wand-png', { projectPath, assetsSubPath, baseName, data }),
-    saveMangaPng: (projectPath: string, panelId: string, kind: string, data: string) =>
-        ipcRenderer.invoke('save-manga-png', { projectPath, panelId, kind, data }),
+    saveMangaPng: (projectPath: string, panelId: string, kind: string, data: string, unique?: boolean) =>
+        ipcRenderer.invoke('save-manga-png', { projectPath, panelId, kind, data, unique }),
     getCustomTones: () => ipcRenderer.invoke('get-custom-tones'),
     addCustomTone: (sourcePath: string, name: string) =>
         ipcRenderer.invoke('add-custom-tone', { sourcePath, name }),

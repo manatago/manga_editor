@@ -203,6 +203,31 @@ export async function separatePerson(panelId: string, extra: Partial<Panel> = {}
     }
 }
 
+/** 切り分けのデータが入っているか（入っていなければ、仕上げは人物の形なしでかける。ここではダウンロードを促さない） */
+export async function matteReady(): Promise<boolean> {
+    try {
+        return !!window.electron?.matteRun && (await window.electron.matteStatus()).ready
+    } catch {
+        return false
+    }
+}
+
+/**
+ * 仕上げ用に、人物の形（マスク）だけを作って保存する。コマの切り分けの設定（はみ出し・重ね順）には触らない。
+ * 戻り値は保存したマスクの場所。
+ */
+export async function buildFinishMask(projectPath: string, panel: Panel, img: HTMLImageElement): Promise<string> {
+    const maskUrl = maskToDataUrl(await inferMask(img))
+    const res = await window.electron.saveWandPng(projectPath, 'matte', `${safeBase(panel)}_fmask`, maskUrl)
+    return res.relativePath
+}
+
+/** 保存してあるマスクから、人物だけの絵（背景透過）を作る */
+export async function cutoutFromMask(projectPath: string, img: HTMLImageElement, maskRelPath: string): Promise<HTMLImageElement> {
+    const maskImg = await loadImage(assetUrl(projectPath, maskRelPath))
+    return loadImage(buildCutout(img, maskImg, DEFAULT_MATTE_SHRINK).dataUrl)
+}
+
 /** 縁を削る量を変えて、保存してあるマスクから切り抜きを作り直す（ワンドでの手直しは消える） */
 export async function rebuildCutout(panelId: string, shrink: number): Promise<boolean> {
     const projectPath = useMangaStore.getState().currentProjectPath
@@ -239,7 +264,8 @@ export async function buildMangaPerson(
     projectPath: string,
     panelId: string,
     mangaMain: HTMLCanvasElement | HTMLImageElement,
-    cutoutRelPath: string
+    cutoutRelPath: string,
+    unique?: boolean
 ): Promise<string> {
     const cut = await loadImage(assetUrl(projectPath, cutoutRelPath))
     const w = mangaMain instanceof HTMLImageElement ? mangaMain.naturalWidth : mangaMain.width
@@ -248,7 +274,7 @@ export async function buildMangaPerson(
     ctx.drawImage(mangaMain, 0, 0, w, h)
     ctx.globalCompositeOperation = 'destination-in'
     ctx.drawImage(cut, 0, 0, w, h)
-    const res = await window.electron.saveMangaPng(projectPath, panelId, 'people', canvas.toDataURL('image/png'))
+    const res = await window.electron.saveMangaPng(projectPath, panelId, 'people', canvas.toDataURL('image/png'), unique)
     return res.relativePath
 }
 

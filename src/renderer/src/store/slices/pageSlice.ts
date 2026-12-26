@@ -47,6 +47,9 @@ export function clonePageWithNewIds(page: Page): Page {
             mangaProtrudePath: _mangaProtrudePath,
             mangaLevel: _mangaLevel,
             mangaStamp: _mangaStamp,
+            finishKey: _finishKey,
+            finishLocked: _finishLocked,
+            mangaScale: _mangaScale,
             ...panelRest
         } = p
         // novelai は入れ子のオブジェクト・配列なので、参照共有だと将来の in-place 変更で元コマと巻き添えになる。複製時に deep copy する。

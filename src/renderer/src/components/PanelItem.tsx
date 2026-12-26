@@ -22,6 +22,7 @@ import { PanelPersonLayer, isMatteOn } from './PanelProtrudeImage'
 import { buildMangaPerson, separatePerson, useMatteUi } from '../utils/matte/personCutout'
 import { showError } from '../utils/dialogs'
 import { mangaifyImage, compositeOver, loadImage, type MangaLevel } from '../utils/manga/renderManga'
+import { applyFinishToPanel, loadFinishSettings } from '../utils/manga/applyFinish'
 import { FocusAdjustmentHandle } from './PanelItem/FocusAdjustmentHandle'
 import { ImageEditModeTabs, type ImageEditMode } from './PanelItem/ImageEditModeTabs'
 
@@ -46,6 +47,9 @@ export const PanelItem: React.FC<{
     // 漫画化 ON のときは主画像を mangaImagePath に差し替える（元画像は非破壊で残る）
     const isMangaOn = !!panel.isManga && !!panel.mangaImagePath
     const displayImagePath = isMangaOn ? panel.mangaImagePath! : panel.imagePath
+    // 焼いた絵が元の画像と違う大きさのとき（仕上げは書き出しの大きさで焼く）、そのぶん縮めて同じ位置・大きさに描く
+    const mangaK = isMangaOn ? (panel.mangaScale ?? 1) : 1
+    const finishOn = isMangaOn && panel.mangaLevel === 'finish'
     const imagePath = useMemo(() => {
         if (!displayImagePath) return ''
         // 焼き直しは同じファイル名に上書きするため、URL にスタンプを足してキャッシュを破棄させる
@@ -62,7 +66,8 @@ export const PanelItem: React.FC<{
     useEffect(() => {
         if (lineRef.current) {
             lineRef.current.clearCache()
-            const effBlur = (panel.blurRadius ?? 0) + (panel.imageProtrude || isMatteOn(panel) ? (panel.protrudeBgBlur ?? 0) : 0)
+            const effBlur =
+                (panel.blurRadius ?? 0) + (!finishOn && (panel.imageProtrude || isMatteOn(panel)) ? (panel.protrudeBgBlur ?? 0) : 0)
             const hasAdjust =
                 panel.isGrayscale ||
                 effBlur > 0 ||
@@ -82,6 +87,9 @@ export const PanelItem: React.FC<{
         panel.blurRadius,
         panel.imageProtrude,
         panel.imageMatte,
+        panel.isManga,
+        panel.mangaLevel,
+        panel.mangaStamp,
         panel.protrudeImagePath,
         panel.protrudeBgBlur,
         panel.protrudeBgOpacity,
@@ -182,6 +190,13 @@ export const PanelItem: React.FC<{
         }
         setMangaBusy(true)
         try {
+            if (level === 'finish') {
+                // 作品でそろえる仕上げ（設定は「仕上げをそろえる」の窓と共通）
+                if (!page || !(await applyFinishToPanel(page.id, panel.id, loadFinishSettings(), true, true))) {
+                    await showError('仕上げられませんでした')
+                }
+                return
+            }
             const isOra = !!panel.oraSourcePath && !!panel.protrudeImagePath
             if (isOra) {
                 // 人物切り抜き（protrudeImagePath）だけ漫画化し、元の merged 背景に重ねて 1 枚にする
@@ -198,6 +213,8 @@ export const PanelItem: React.FC<{
                     {
                         isManga: true,
                         mangaLevel: level,
+                        mangaScale: undefined,
+                        finishKey: undefined,
                         mangaImagePath: mainRes.relativePath,
                         mangaProtrudePath: peopleRes.relativePath,
                         mangaStamp: Date.now()
@@ -217,6 +234,8 @@ export const PanelItem: React.FC<{
                     {
                         isManga: true,
                         mangaLevel: level,
+                        mangaScale: undefined,
+                        finishKey: undefined,
                         mangaImagePath: mainRes.relativePath,
                         mangaProtrudePath: peoplePath,
                         mangaStamp: Date.now()
@@ -321,8 +340,8 @@ export const PanelItem: React.FC<{
                                 const startScale = target.getAttr('startImageScale') ?? 1
                                 const nextScale = Math.max(0.05, Math.min(10, startScale * (1 - totalDy * 0.005)))
                                 const sign = (panel.imageFlipX ? -1 : 1)
-                                contentLine.fillPatternScaleX(sign * nextScale)
-                                contentLine.fillPatternScaleY(nextScale)
+                                contentLine.fillPatternScaleX((sign * nextScale) / mangaK)
+                                contentLine.fillPatternScaleY(nextScale / mangaK)
                             } else if (activeMode === 'rotate') {
                                 const startRotation = target.getAttr('startImageRotation') ?? 0
                                 const nextRotation = startRotation + totalDx * 0.4
@@ -346,7 +365,7 @@ export const PanelItem: React.FC<{
                             })
                         } else if (activeMode === 'scale') {
                             onUpdate(panel.id, {
-                                imageScale: Number(Math.abs(contentLine.fillPatternScaleY()).toFixed(3))
+                                imageScale: Number((Math.abs(contentLine.fillPatternScaleY()) * mangaK).toFixed(3))
                             })
                         } else if (activeMode === 'rotate') {
                             onUpdate(panel.id, {
@@ -485,13 +504,19 @@ export const PanelItem: React.FC<{
                         {panel.imagePath && !(matteOn && panel.matteHideBg) && (() => {
                             // はみ出し時、コマ内に残る背景（＝この床画像）だけを薄く／ぼかせる。
                             // 人物ははみ出しオーバーレイ側で鮮明に再描画されるため影響しない。
-                            const bgFade = panel.imageProtrude || matteOn ? (panel.protrudeBgOpacity ?? 1) : 1
-                            const effBlur = (panel.blurRadius ?? 0) + (panel.imageProtrude || matteOn ? (panel.protrudeBgBlur ?? 0) : 0)
+                            // 「仕上げをそろえる」の絵は白・黒・網点だけにしたいので、背景を薄める／ぼかす調整は重ねない
+                            // （重ねると網点が灰色ににじむ。背景を薄くするのは仕上げ側の「背景を薄く」で行う）
+                            const bgFade = !finishOn && (panel.imageProtrude || matteOn) ? (panel.protrudeBgOpacity ?? 1) : 1
+                            const effBlur =
+                                (panel.blurRadius ?? 0) + (!finishOn && (panel.imageProtrude || matteOn) ? (panel.protrudeBgBlur ?? 0) : 0)
                             // 明るさは一般調整＋（グレースケール時のみ）グレー用明るさを合算
-                            const effBrightness =
-                                (panel.imageBrightness ?? 0) +
+                            // 「仕上げをそろえる」の絵は白と黒がそろっているので、明るさ・コントラストの調整を重ねない
+                            // （重ねると黒ベタが濃い灰色になり、コマごとに黒の濃さが変わる）
+                            const effBrightness = finishOn
+                                ? 0
+                                : (panel.imageBrightness ?? 0) +
                                 (panel.isGrayscale ? (panel.grayscaleBrightness ?? 0) : 0)
-                            const effContrast = panel.imageContrast ?? 0
+                            const effContrast = finishOn ? 0 : (panel.imageContrast ?? 0)
                             const effSaturation = panel.isGrayscale ? 0 : (panel.imageSaturation ?? 0)
                             return (
                             <Line
@@ -505,8 +530,8 @@ export const PanelItem: React.FC<{
                                 fillPatternY={panel.imageY ?? 0}
                                 fillPatternOffsetX={image ? image.width / 2 : 0}
                                 fillPatternOffsetY={image ? image.height / 2 : 0}
-                                fillPatternScaleX={(panel.imageFlipX ? -1 : 1) * (panel.imageScale ?? 1)}
-                                fillPatternScaleY={panel.imageScale ?? 1}
+                                fillPatternScaleX={((panel.imageFlipX ? -1 : 1) * (panel.imageScale ?? 1)) / mangaK}
+                                fillPatternScaleY={(panel.imageScale ?? 1) / mangaK}
                                 fillPatternRotation={panel.imageRotation ?? 0}
                                 fillPatternRepeat="no-repeat"
                                 filters={[

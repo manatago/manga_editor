@@ -68,7 +68,9 @@ declare global {
                 projectPath: string,
                 panelId: string,
                 kind: 'main' | 'people',
-                data: string
+                data: string,
+                /** 真なら上書きせず、毎回別の名前で保存する（「元に戻す」で前の絵に戻れるように） */
+                unique?: boolean
             ) => Promise<{ relativePath: string }>
             /** アプリ全体のカスタムトーン一覧（userData/custom-tones/） */
             getCustomTones: () => Promise<{ id: string; name: string; absolutePath: string }[]>

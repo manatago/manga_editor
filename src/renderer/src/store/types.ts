@@ -139,8 +139,16 @@ export interface Panel {
     mangaProtrudePath?: string
     /** 漫画化を焼いた時刻（同じファイル名に上書きするため、画像URLのキャッシュ破棄に使う）。 */
     mangaStamp?: number
-    /** 漫画化の強さ（弱/中/強）。ON の間に適用したレベル。 */
-    mangaLevel?: 'weak' | 'mid' | 'strong'
+    /** 漫画化の強さ（弱/中/強）。ON の間に適用したレベル。'finish' は「仕上げをそろえる」で焼いたもの。 */
+    mangaLevel?: 'weak' | 'mid' | 'strong' | 'finish'
+    /** 「仕上げをそろえる」をどの設定・拡大率でかけたかの目印（変わっていたらかけ直しが要る） */
+    finishKey?: string
+    /** 個別に仕上げを決めたコマ。「このページにかける」「作品全体にかける」「外す」の対象から外す */
+    finishLocked?: boolean
+    /** 仕上げ用に自動で作った人物の形（マスク画像）。人物が大きいコマの背景を薄くするのに使う */
+    finishMaskPath?: string
+    /** 焼いた漫画の絵が、元の画像の何倍の大きさか（「仕上げをそろえる」は書き出しの大きさで焼く。無ければ 1） */
+    mangaScale?: number
     backgroundColor?: string
     backgroundOpacity?: number
     bgGradientType?: GradientType

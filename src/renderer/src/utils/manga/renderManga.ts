@@ -5,11 +5,12 @@
 
 import { adjustBrightnessContrast, luma, mangaPixels } from './mangaCore'
 import { dotsFor, fitBrightness, fitLines, lineWidthOf } from './autoTune'
+import { autoBgLighten, finishPixels, PERSON_MAX, PERSON_MIN, type FinishSettings } from './finishCore'
 
 // 仕上がりの強さ（2026-11-01 ユーザー「度合いがキツすぎる。顔アップだと変化が大きすぎる」→「3段階にして」）。
 // 顔のアップで破綻しないよう、段数を多めに（肌をベタ面に潰さない）・線を拾いすぎず・
 // 元のなめらかな濃淡を残す。弱=ほぼ写真に軽く線、強=しっかり線＋トーン（それでも従来より控えめ）。
-export type MangaLevel = 'weak' | 'mid' | 'strong'
+export type MangaLevel = 'weak' | 'mid' | 'strong' | 'finish'
 
 interface MangaProfile {
     /** 段の数（ベタ＋中間トーン＋白）。多いほど階調がなめらか */
@@ -24,7 +25,7 @@ interface MangaProfile {
 
 // 全体にひと段やわらげた（2026-11-01 ユーザー「弱でもまだ明るい。今の弱を中くらいに」）。
 // 中＝旧・弱、弱＝さらに軽く、強＝旧・中。
-const PROFILES: Record<MangaLevel, MangaProfile> = {
+const PROFILES: Record<Exclude<MangaLevel, 'finish'>, MangaProfile> = {
     weak: { levels: 7, strength: 0.18, lines: 0.03, dark: 0.09, contrast: -10 },
     mid: { levels: 7, strength: 0.3, lines: 0.05, dark: 0.1, contrast: -10 },
     strong: { levels: 6, strength: 0.5, lines: 0.08, dark: 0.12, contrast: -10 }
@@ -81,7 +82,10 @@ function imageData(img: HTMLImageElement): ImageData {
  * つまみ（段数・網点・線量・明るさ）は画像自身の線幅から自動で決める（gousei の「おまかせ」）。
  * `isCutout` が真なら、透明部は白とみなして線を拾い（シルエットに自然な輪郭が出る）、最後に α を戻す。
  */
-export function mangaifyImage(img: HTMLImageElement, opts?: { isCutout?: boolean; level?: MangaLevel }): string {
+export function mangaifyImage(
+    img: HTMLImageElement,
+    opts?: { isCutout?: boolean; level?: Exclude<MangaLevel, 'finish'> }
+): string {
     const isCutout = !!opts?.isCutout
     const prof = PROFILES[opts?.level ?? 'mid']
     const LEVELS = prof.levels
@@ -149,6 +153,73 @@ export function mangaifyImage(img: HTMLImageElement, opts?: { isCutout?: boolean
     const result = makeCanvas(w, h)
     result.getContext('2d')!.putImageData(new ImageData(out, w, h), 0, 0)
     return canvasToDataUrl(result)
+}
+
+/** 仕上げた絵の長い辺の上限（px）。大きく拡大したコマで絵が巨大にならないように */
+const FINISH_MAX_SIDE = 4096
+
+/**
+ * 「仕上げをそろえる」: 白・トーン 2 段・黒ベタに切り分けて網点にした絵を返す。
+ * 網点と線をページ上でそろえるため、**書き出しの大きさに直してから**処理する（元の画像の px のままだと、
+ * 大きく拡大したコマで点も縁も荒くなる）。`outPerSrc` は「この絵の 1px が、書き出した画像の何 px になるか」。
+ * 戻り値の `scale` は、返した絵が元の何倍の大きさか。`person` は人物の切り抜き。あれば背景だけ白へ寄せる。
+ */
+export function finishImage(
+    img: HTMLImageElement,
+    settings: FinishSettings,
+    outPerSrc: number,
+    person?: HTMLImageElement
+): { dataUrl: string; scale: number } {
+    const sw = img.naturalWidth || img.width,
+        sh = img.naturalHeight || img.height
+    const scale = Math.max(0.1, Math.min(outPerSrc, FINISH_MAX_SIDE / Math.max(sw, sh)))
+    const w = Math.max(1, Math.round(sw * scale)),
+        h = Math.max(1, Math.round(sh * scale))
+    // 上限で縮めたぶんは、点と線を細かくして合わせる（f = 処理する絵の px ／ 書き出しの px）
+    const f = scale / outPerSrc
+    const draw = (src: HTMLImageElement): Uint8ClampedArray => {
+        const c = makeCanvas(w, h)
+        const ctx = c.getContext('2d', { willReadFrequently: true })!
+        ctx.imageSmoothingEnabled = true
+        ctx.imageSmoothingQuality = 'high'
+        ctx.drawImage(src, 0, 0, w, h)
+        return ctx.getImageData(0, 0, w, h).data
+    }
+    const d = draw(img)
+    // 透明な所は白として扱う（透明の黒い崖で偽の輪郭が出ないように）。α は最後に元へ戻す
+    const gray = new Uint8ClampedArray(d.length)
+    for (let i = 0; i < d.length; i += 4) {
+        const a = d[i + 3] / 255
+        const y = luma(d[i], d[i + 1], d[i + 2]) * a + 255 * (1 - a)
+        gray[i] = gray[i + 1] = gray[i + 2] = y
+        gray[i + 3] = 255
+    }
+    const gc = makeCanvas(w, h)
+    gc.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(gray), w, h), 0, 0)
+    // 元の絵を引き伸ばして使うコマは、元の画素の段々が縁に出る。引き伸ばしたぶん、切り分け用のぼかしを強める
+    const soften = Math.min(2.5, Math.max(1, scale * 0.6))
+    const smooth = pixelsOf(blurred(gc, 1.6 * f * soften))
+    const near = pixelsOf(blurred(gc, 0.8 * f))
+    const far = pixelsOf(blurred(gc, 2.6 * f))
+    for (let i = 3; i < gray.length; i += 4) gray[i] = d[i]
+
+    let personAlpha: Uint8ClampedArray | undefined
+    if (person) {
+        const pd = draw(person)
+        personAlpha = new Uint8ClampedArray(w * h)
+        let sum = 0
+        for (let j = 0, i = 3; j < w * h; j++, i += 4) sum += personAlpha[j] = pd[i]
+        // 人物がほとんど無い（風景）・ほとんど全部（切り分けの失敗）なら、絵全体を同じ扱いにする
+        const cov = sum / 255 / (w * h)
+        if (cov < PERSON_MIN || cov > PERSON_MAX) personAlpha = undefined
+        else settings = { ...settings, bgLighten: autoBgLighten(settings.bgLighten, cov) }
+    }
+
+    const out = new Uint8ClampedArray(d.length)
+    finishPixels({ sharp: gray, smooth, near, far, person: personAlpha }, out, w, settings, Math.max(3, settings.pitch * f))
+    const result = makeCanvas(w, h)
+    result.getContext('2d')!.putImageData(new ImageData(out, w, h), 0, 0)
+    return { dataUrl: canvasToDataUrl(result), scale: w / sw }
 }
 
 /** merged 背景（元画像）の上に、漫画化した人物の切り抜きを重ねて 1 枚にする（.ora 用） */

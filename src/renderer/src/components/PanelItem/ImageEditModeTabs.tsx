@@ -275,15 +275,16 @@ export const ImageEditModeTabs: React.FC<{
                         <>
                             {/* ラベル */}
                             <Text x={8} y={8} text="漫画" fontSize={11} fill="#a1a1aa" listening={false} />
-                            {/* 弱 / 中 / 強 の 3 段 */}
+                            {/* 弱 / 中 / 強 と、作品でそろえる「仕上」 */}
                             {([
                                 { key: 'weak' as MangaLevel, label: '弱' },
                                 { key: 'mid' as MangaLevel, label: '中' },
-                                { key: 'strong' as MangaLevel, label: '強' }
+                                { key: 'strong' as MangaLevel, label: '強' },
+                                { key: 'finish' as MangaLevel, label: '仕上' }
                             ]).map((seg, i) => {
                                 const active = !!isManga && (mangaLevel ?? 'mid') === seg.key
-                                const segW = 40
-                                const x = 46 + i * (segW + 1)
+                                const segW = 31
+                                const x = 40 + i * (segW + 1)
                                 return (
                                     <Group
                                         key={seg.key}

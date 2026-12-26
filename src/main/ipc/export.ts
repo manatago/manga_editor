@@ -101,12 +101,20 @@ export function registerExportHandlers(): void {
     /**
      * 漫画化した PNG を assets/manga/<panelId>_<kind>.png に**上書き**保存する。
      * トグルのたびに増えないよう、コマ＋種類ごとに決まったファイル名にする（kind: 'main' | 'people'）。
+     * `unique` が真なら上書きせず、毎回別の名前で保存する（「元に戻す」で前の絵に戻れるようにするため。
+     * 使わなくなったファイルは「未使用の素材を片付ける」で消える）。
      */
     ipcMain.handle(
         'save-manga-png',
         async (
             _,
-            { projectPath, panelId, kind, data }: { projectPath: string; panelId: string; kind: string; data: string }
+            {
+                projectPath,
+                panelId,
+                kind,
+                data,
+                unique
+            }: { projectPath: string; panelId: string; kind: string; data: string; unique?: boolean }
         ) => {
             const root = String(projectPath ?? '').trim()
             const dir = pathModule.join(root, 'assets', 'manga')
@@ -116,7 +124,8 @@ export function registerExportHandlers(): void {
                 if (!fs.existsSync(dir)) {
                     fs.mkdirSync(dir, { recursive: true })
                 }
-                const filePath = pathModule.join(dir, `${safeId}_${safeKind}.png`)
+                const suffix = unique ? `_${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}` : ''
+                const filePath = pathModule.join(dir, `${safeId}_${safeKind}${suffix}.png`)
                 const base64Data = data.replace(/^data:image\/png;base64,/, '')
                 fs.writeFileSync(filePath, base64Data, 'base64')
                 const rel = pathModule.relative(root, filePath).split(pathModule.sep).join('/')

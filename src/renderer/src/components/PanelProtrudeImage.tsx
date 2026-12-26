@@ -50,8 +50,10 @@ const PersonImage: React.FC<{ panel: Panel; projectPath: string | null }> = ({ p
 
     // コマ本体（PanelItem の主画像）と同じ調整をかける。背景用のぼかし（protrudeBgBlur）は人物にはかけない
     const blur = panel.blurRadius ?? 0
-    const brightness = (panel.imageBrightness ?? 0) + (panel.isGrayscale ? (panel.grayscaleBrightness ?? 0) : 0)
-    const contrast = panel.imageContrast ?? 0
+    // 「仕上げをそろえる」の絵には明るさ・コントラストを重ねない（黒ベタが灰色になるため。PanelItem と同じ）
+    const finishOn = useManga && panel.mangaLevel === 'finish'
+    const brightness = finishOn ? 0 : (panel.imageBrightness ?? 0) + (panel.isGrayscale ? (panel.grayscaleBrightness ?? 0) : 0)
+    const contrast = finishOn ? 0 : (panel.imageContrast ?? 0)
     const saturation = panel.isGrayscale ? 0 : (panel.imageSaturation ?? 0)
     const hasAdjust = !!panel.isGrayscale || blur > 0 || brightness !== 0 || contrast !== 0 || saturation !== 0
 
@@ -77,12 +79,15 @@ const PersonImage: React.FC<{ panel: Panel; projectPath: string | null }> = ({ p
         panel.imagePath,
         panel.protrudeImagePath,
         panel.isManga,
+        panel.mangaLevel,
+        panel.mangaStamp,
         panel.mangaProtrudePath
     ])
 
     if (!image) return null
     const sign = panel.imageFlipX ? -1 : 1
-    const scale = panel.imageScale ?? 1
+    // 焼いた漫画の絵は元の画像と大きさが違うことがある（mangaScale）。そのぶん縮めて同じ位置に描く
+    const scale = (panel.imageScale ?? 1) / (useManga ? (panel.mangaScale ?? 1) : 1)
     return (
         <KonvaImage
             ref={imgRef}

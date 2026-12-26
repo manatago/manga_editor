@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
-import { Plus, FolderOpen, Download, FileText, ChevronUp, ChevronDown, Plus as PlusIcon, Layout, Trash2, Copy, Eraser, ChevronLeft, Users, Layers, ImagePlus, Grid2x2, Eye, EyeOff, Pencil, Archive, RotateCcw, FileDown } from 'lucide-react'
+import { Plus, FolderOpen, Download, FileText, ChevronUp, ChevronDown, Plus as PlusIcon, Layout, Trash2, Copy, Eraser, ChevronLeft, Users, Layers, ImagePlus, Grid2x2, Eye, EyeOff, Pencil, Archive, RotateCcw, FileDown, Wand2 } from 'lucide-react'
 import { ReferenceCharactersModal } from './ReferenceCharactersModal'
 import { BackgroundLibraryModal } from './BackgroundLibraryModal'
 import { ImageCompositorModal } from './ImageCompositorModal'
+import { FinishPanel } from './FinishPanel'
 import { useMangaStore } from '../store/useMangaStore'
 import { useShallow } from 'zustand/react/shallow'
 import type { MosaicType, Page } from '../store/types'
@@ -91,6 +92,7 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
     const [referenceModalOpen, setReferenceModalOpen] = useState(false)
     const [backgroundLibraryOpen, setBackgroundLibraryOpen] = useState(false)
     const [compositorOpen, setCompositorOpen] = useState(false)
+    const [finishOpen, setFinishOpen] = useState(false)
     const [toolsOpen, setToolsOpen] = useState(false)
     // ページ一覧の行。新しいページが上に来る並び（従来どおり）で、章があるときは章の見出しを挟む。
     const pageRows: ({ header: string; key: string } | { page: Page; originalIdx: number })[] = []
@@ -242,6 +244,15 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                                     >
                                         <ImagePlus size={15} />
                                         <span>背景＋人物の合成</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFinishOpen((v) => !v)}
+                                        className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-indigo-950/40 hover:bg-indigo-900/40 border border-indigo-800/40 transition-colors text-indigo-200 hover:text-indigo-100 text-xs font-bold"
+                                        title="作品のコマを、同じ設定で白・トーン・黒ベタと網点の絵にそろえます"
+                                    >
+                                        <Wand2 size={15} />
+                                        <span>仕上げをそろえる</span>
                                     </button>
                                 </div>
                             )}
@@ -511,6 +522,7 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                 isOpen={backgroundLibraryOpen}
                 onClose={() => setBackgroundLibraryOpen(false)}
             />
+            <FinishPanel isOpen={finishOpen} onClose={() => setFinishOpen(false)} />
             <ImageCompositorModal
                 isOpen={compositorOpen}
                 onClose={() => setCompositorOpen(false)}
