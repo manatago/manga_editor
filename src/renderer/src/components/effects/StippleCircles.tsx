@@ -2,6 +2,8 @@ import React from 'react'
 import { Group, Shape } from 'react-konva'
 import { Panel } from '../../store/useMangaStore'
 import { hashStringSeed, sinRandom } from '../../utils/seededRandom'
+import { getPanelPoints } from '../utils/drawPaths'
+import { ALL_EDGES, protrudeInset, protrudeRegions } from '../../utils/ora/protrudeClip'
 
 /** 点の色（黒〜白の5段階）。UI と描画で共有 */
 export const DOT_CIRCLE_COLORS: { key: NonNullable<Panel['dotCircleColor']>; hex: string; label: string }[] = [
@@ -20,7 +22,7 @@ export const DOT_CIRCLE_COLORS: { key: NonNullable<Panel['dotCircleColor']>; hex
  * 大量の点を打つため、多数の Konva ノードではなく 1 つの Shape の sceneFunc で
  * 生 canvas に直接 fillRect する（軽量）。panel.id をシードに固定生成しちらつかない。
  */
-export const StippleCircles: React.FC<{ panel: Panel; points: number[] }> = ({ panel, points }) => {
+export const StippleCircles: React.FC<{ panel: Panel; points: number[]; outside?: boolean }> = ({ panel, points, outside }) => {
     if (!panel.hasDotCircles) return null
     if (!points || points.length < 6) return null
 
@@ -49,11 +51,15 @@ export const StippleCircles: React.FC<{ panel: Panel; points: number[] }> = ({ p
         <Group
             clipFunc={(ctx) => {
                 ctx.beginPath()
-                ctx.moveTo(points[0], points[1])
-                for (let i = 2; i < points.length; i += 2) {
-                    ctx.lineTo(points[i], points[i + 1])
+                const poly = (p: number[]) => {
+                    ctx.moveTo(p[0], p[1])
+                    for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1])
+                    ctx.closePath()
                 }
-                ctx.closePath()
+                if (!outside) return poly(points)
+                // コマの外側だけ。枠線の少し内側から始めて、枠線の上にも点が重なるようにする
+                const edges = panel.imageProtrude ? (panel.protrudeEdges ?? ALL_EDGES) : ALL_EDGES
+                for (const r of protrudeRegions(points, edges, protrudeInset(panel.strokeWidth))) poly(r)
             }}
             listening={false}
         >
@@ -92,6 +98,26 @@ export const StippleCircles: React.FC<{ panel: Panel; points: number[] }> = ({ p
                     c.restore()
                 }}
             />
+        </Group>
+    )
+}
+
+/**
+ * コマの外へはみ出した点描サークル。コマの中の分は PanelItem が描き、こちらは枠線の外（と枠線の上）の分を描く。
+ * 円の位置はコマの中のまま変えないので、コマの縁にかかった円がそのまま外へ続いて見える。
+ */
+export const StippleProtrude: React.FC<{ panel: Panel }> = ({ panel }) => {
+    if (!panel.hasDotCircles || !panel.dotCircleProtrude) return null
+    return (
+        <Group
+            x={panel.x + panel.width / 2}
+            y={panel.y + panel.height / 2}
+            offsetX={panel.width / 2}
+            offsetY={panel.height / 2}
+            rotation={panel.rotation ?? 0}
+            listening={false}
+        >
+            <StippleCircles panel={panel} points={getPanelPoints(panel)} outside />
         </Group>
     )
 }

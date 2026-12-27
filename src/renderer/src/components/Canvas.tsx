@@ -8,6 +8,7 @@ import { CANVAS_PAGE_ATTR } from './Canvas/CanvasViewport'
 import { PanelItem } from './PanelItem'
 import { PanelProtrudeImage, PanelToneProtrude, isToneProtrudeOn } from './PanelProtrudeImage'
 import { SparkleProtrude } from './effects/SparkleEffect'
+import { StippleProtrude } from './effects/StippleCircles'
 import { BubbleItem, BubbleClusterGroup } from './BubbleItem'
 import { MaterialItem } from './MaterialItem'
 import { MosaicItem } from './effects/MosaicItem'
@@ -303,8 +304,10 @@ const Canvas: React.FC<{ stageRef: React.RefObject<Konva.Stage | null> }> = ({ s
                                     {/* トーンもコマの外へ出す設定のとき: 人物の後ろのトーン → はみ出し人物 → 前面のトーン */}
                                     {isToneProtrudeOn(panel, 'mid') && <PanelToneProtrude panel={panel} projectPath={currentProjectPath} layer="mid" />}
                                     {panel.effectsBehindImage && <SparkleProtrude panel={panel} />}
+                                    {panel.effectsBehindImage && <StippleProtrude panel={panel} />}
                                     {protrudeNode}
                                     {!panel.effectsBehindImage && <SparkleProtrude panel={panel} />}
+                                    {!panel.effectsBehindImage && <StippleProtrude panel={panel} />}
                                     {isToneProtrudeOn(panel, 'fg') && <PanelToneProtrude panel={panel} projectPath={currentProjectPath} layer="fg" />}
                                     {/* はみ出し時: クリップ吹き出し／素材ははみ出し人物より前面に描く
                                         （吹き出しが人物の裏に隠れないように） */}

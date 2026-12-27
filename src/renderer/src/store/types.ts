@@ -195,6 +195,8 @@ export interface Panel {
     dotCircleDensity?: number
     /** 点の色（既定 black）。黒〜白の5段階。white/淡色は濃い背景・トーン上で使う */
     dotCircleColor?: 'black' | 'dark-gray' | 'gray' | 'light-gray' | 'white'
+    /** コマの縁にかかった円を、コマの外まで続けて描く。「コマからはみ出す」で辺を絞っていれば、その辺の外だけ */
+    dotCircleProtrude?: boolean
     /** 砂嵐（ノイズ）エフェクト */
     hasSandStorm?: boolean
     sandStormDensity?: number

@@ -540,6 +540,12 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
                                     <div className="flex justify-between mb-1"><label className="text-[8px] text-zinc-500 uppercase">濃さ</label><span className="text-[8px] text-blue-500 font-mono">{Math.round((panel.dotCircleOpacity ?? 0.85) * 100)}%</span></div>
                                     <input type="range" min="0.1" max="1" step="0.05" value={panel.dotCircleOpacity ?? 0.85} onChange={(e) => updatePanel(panel.id, { dotCircleOpacity: parseFloat(e.target.value) })} className="w-full h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-blue-600" />
                                 </div>
+                                <button onClick={() => updatePanel(panel.id, { dotCircleProtrude: !panel.dotCircleProtrude })}
+                                    title="コマの縁にかかった円を、コマの外まで続けて描きます。「コマからはみ出す」で辺を選んでいれば、その辺の外だけに出ます"
+                                    className={`w-full py-1.5 px-3 rounded-lg text-[11px] border transition-all flex items-center justify-between ${panel.dotCircleProtrude ? 'bg-blue-600/10 border-blue-600/50 text-blue-400' : 'bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}>
+                                    <span>コマの外へはみ出す</span>
+                                    <div className={`w-2 h-2 rounded-full ${panel.dotCircleProtrude ? 'bg-blue-400' : 'bg-zinc-700'}`} />
+                                </button>
                             </div>
                         )}
                     </div>
