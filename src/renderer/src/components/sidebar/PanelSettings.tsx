@@ -13,6 +13,7 @@ import { PanelMatteSection } from './PanelMatteSection'
 import { Section } from './Section'
 import { PanelToneSlots } from './PanelToneSlots'
 import { isMatteOn } from '../PanelProtrudeImage'
+import { rebakeManga } from '../../utils/manga/applyManga'
 
 const PANEL_TYPE_OPTIONS = [
     { type: 'rect', label: '矩形', shortLabel: '矩形' },
@@ -104,7 +105,7 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
 
     // 見出しを閉じていても分かるよう、中の設定が効いているかを見出しの印で出す
     const adjustActive =
-        (panel.blurRadius ?? 0) > 0 || (panel.imageBrightness ?? 0) !== 0 || (panel.imageContrast ?? 0) !== 0 || (panel.imageSaturation ?? 0) !== 0 || !!panel.isGrayscale
+        (panel.blurRadius ?? 0) > 0 || (panel.imageBrightness ?? 0) !== 0 || (panel.imageContrast ?? 0) !== 0 || (panel.imageSaturation ?? 0) !== 0 || !!panel.isGrayscale || !!panel.mangaBgOnly
     const effectsActive =
         !!panel.hasFocusLines || !!panel.hasRainEffect || !!panel.hasSpeedLines || !!panel.hasBubbleEffect || !!panel.hasSparkleEffect ||
         !!panel.hasDotCircles || !!panel.hasSandStorm || !!panel.hasGloomLines
@@ -169,6 +170,18 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
 
             {panel.imagePath && (
                 <Section id="panel-adjust" title="画像の調整" active={adjustActive}>
+                {panel.imagePath && (
+                    <button
+                        onClick={() => {
+                            updatePanel(panel.id, { mangaBgOnly: !panel.mangaBgOnly })
+                            void rebakeManga(panel.id)
+                        }}
+                        title="「漫画の絵にする」や仕上げを背景だけにかけ、人物は元の絵（白黒）のまま残します。登場シーンなど人物を立たせたいコマに"
+                        className={`w-full mb-4 py-1.5 px-3 rounded-lg text-[11px] border transition-all flex items-center justify-between ${panel.mangaBgOnly ? 'bg-blue-600/10 border-blue-600/50 text-blue-400' : 'bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}>
+                        <span>漫画化・仕上げは背景だけ</span>
+                        <div className={`w-2 h-2 rounded-full ${panel.mangaBgOnly ? 'bg-blue-400' : 'bg-zinc-700'}`} />
+                    </button>
+                )}
                 {panel.imagePath && (
                     <div className="animate-in fade-in zoom-in-95 duration-200">
                         <SliderField

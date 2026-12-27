@@ -141,6 +141,8 @@ export interface Panel {
     mangaStamp?: number
     /** 漫画化の強さ（弱/中/強）。ON の間に適用したレベル。'finish' は「仕上げをそろえる」で焼いたもの。 */
     mangaLevel?: 'weak' | 'mid' | 'strong' | 'finish'
+    /** 漫画化・仕上げを背景だけにかける（人物は元の絵を白黒にしてそのまま残す）。登場シーンなど人物を立たせたいコマ用 */
+    mangaBgOnly?: boolean
     /** 「仕上げをそろえる」をどの設定・拡大率でかけたかの目印（変わっていたらかけ直しが要る） */
     finishKey?: string
     /** 個別に仕上げを決めたコマ。「このページにかける」「作品全体にかける」「外す」の対象から外す */

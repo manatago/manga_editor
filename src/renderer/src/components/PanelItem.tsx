@@ -20,9 +20,10 @@ import { PanelStrokes } from './PanelStrokes'
 import { PanelBackgroundImageLayer } from './PanelBackgroundImageLayer'
 import { PanelForegroundToneLayer } from './PanelForegroundToneLayer'
 import { PanelPersonLayer, isMatteOn } from './PanelProtrudeImage'
-import { buildMangaPerson, separatePerson, useMatteUi } from '../utils/matte/personCutout'
+import { separatePerson, useMatteUi } from '../utils/matte/personCutout'
 import { showError } from '../utils/dialogs'
-import { mangaifyImage, compositeOver, loadImage, type MangaLevel } from '../utils/manga/renderManga'
+import type { MangaLevel } from '../utils/manga/renderManga'
+import { bakeMangaLevel } from '../utils/manga/applyManga'
 import { applyFinishToPanel, loadFinishSettings } from '../utils/manga/applyFinish'
 import { FocusAdjustmentHandle } from './PanelItem/FocusAdjustmentHandle'
 import { ImageEditModeTabs, type ImageEditMode } from './PanelItem/ImageEditModeTabs'
@@ -172,8 +173,6 @@ export const PanelItem: React.FC<{
 
     // 「漫画の絵にする」トグル。ON で元画像を漫画化して焼き込み（非破壊：元画像は残す）、OFF で元に戻す。
     // 一度焼いた mangaImagePath は再トグル時に再利用する。.ora コマは人物切り抜きだけ漫画化し、元背景に重ねる。
-    const toAbsUrl = (rel: string): string =>
-        window.electron!.pathToUrl(window.electron!.resolveAssetPath(currentProjectPath!, rel))
     const handleSetManga = async (level: MangaLevel) => {
         // すでにその強さで ON なら、同じボタンをもう一度押して OFF にする
         if (panel.isManga && (panel.mangaLevel ?? 'mid') === level) {
@@ -199,52 +198,7 @@ export const PanelItem: React.FC<{
                 }
                 return
             }
-            const isOra = !!panel.oraSourcePath && !!panel.protrudeImagePath
-            if (isOra) {
-                // 人物切り抜き（protrudeImagePath）だけ漫画化し、元の merged 背景に重ねて 1 枚にする
-                const [peopleImg, mergedImg] = await Promise.all([
-                    loadImage(toAbsUrl(panel.protrudeImagePath!)),
-                    loadImage(toAbsUrl(panel.imagePath))
-                ])
-                const mangaPeople = mangaifyImage(peopleImg, { isCutout: true, level })
-                const composite = await compositeOver(mergedImg, mangaPeople)
-                const peopleRes = await window.electron.saveMangaPng(currentProjectPath, panel.id, 'people', mangaPeople)
-                const mainRes = await window.electron.saveMangaPng(currentProjectPath, panel.id, 'main', composite)
-                onUpdate(
-                    panel.id,
-                    {
-                        isManga: true,
-                        mangaLevel: level,
-                        mangaScale: undefined,
-                        finishKey: undefined,
-                        mangaImagePath: mainRes.relativePath,
-                        mangaProtrudePath: peopleRes.relativePath,
-                        mangaStamp: Date.now()
-                    },
-                    true
-                )
-            } else {
-                const srcImg = await loadImage(toAbsUrl(panel.imagePath))
-                const manga = mangaifyImage(srcImg, { level })
-                const mainRes = await window.electron.saveMangaPng(currentProjectPath, panel.id, 'main', manga)
-                // 自動切り分けのコマは、漫画化した絵に同じ人物の形を当てて「漫画化した人物」も作る
-                const peoplePath = isMatteOn(panel)
-                    ? await buildMangaPerson(currentProjectPath, panel.id, await loadImage(manga), panel.protrudeImagePath!)
-                    : undefined
-                onUpdate(
-                    panel.id,
-                    {
-                        isManga: true,
-                        mangaLevel: level,
-                        mangaScale: undefined,
-                        finishKey: undefined,
-                        mangaImagePath: mainRes.relativePath,
-                        mangaProtrudePath: peoplePath,
-                        mangaStamp: Date.now()
-                    },
-                    true
-                )
-            }
+            if (!(await bakeMangaLevel(panel.id, level))) await showError('漫画化できませんでした')
         } catch (e: unknown) {
             console.error('PanelItem: manga', e)
             await showError('漫画化に失敗しました: ' + (e instanceof Error ? e.message : String(e)))

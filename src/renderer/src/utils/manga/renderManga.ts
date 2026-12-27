@@ -234,6 +234,24 @@ export async function compositeOver(baseImg: HTMLImageElement, overlayDataUrl: s
     return canvasToDataUrl(c)
 }
 
+/**
+ * 焼いた絵（漫画化・仕上げ）の上に、元の人物を白黒にして重ねる（「背景だけにかける」用）。
+ * 焼いた絵の大きさに合わせるので、仕上げのように元と大きさが違っても位置は合う。
+ */
+export async function keepPersonOver(bakedDataUrl: string, person: HTMLImageElement): Promise<string> {
+    const baked = await loadImage(bakedDataUrl)
+    const el = document.createElement('canvas')
+    el.width = baked.naturalWidth
+    el.height = baked.naturalHeight
+    const ctx = el.getContext('2d')!
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(baked, 0, 0)
+    ctx.filter = 'grayscale(1)'
+    ctx.drawImage(person, 0, 0, el.width, el.height)
+    return el.toDataURL('image/png')
+}
+
 function loadImage(src: string): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
         const img = new Image()

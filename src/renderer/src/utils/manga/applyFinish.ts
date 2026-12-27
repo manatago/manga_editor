@@ -5,7 +5,7 @@ import { useMangaStore } from '../../store/useMangaStore'
 import { saveHistory } from '../../store/helpers'
 import { buildFinishMask, buildMangaPerson, cutoutFromMask, matteReady } from '../matte/personCutout'
 import { DEFAULT_FINISH, normalizeFinish, type FinishSettings } from './finishCore'
-import { finishImage, loadImage } from './renderManga'
+import { finishImage, keepPersonOver, loadImage } from './renderManga'
 
 const KEY = 'manga.finishSettings'
 /** 書き出しは画面の 2 倍の大きさ（useExport の pixelRatio） */
@@ -38,7 +38,7 @@ export const canFinish = (panel: Panel): boolean => !!panel.imagePath
 export function finishKeyOf(panel: Panel, s: FinishSettings): string {
     const scale = Math.round((panel.imageScale ?? 1) * 100) / 100
     // 先頭は焼き方の版。焼き方を変えたら上げる（古い焼き方のコマを、かけ直しの対象にする）
-    return ['v14', s.pitch, s.look, s.lines, s.grad, s.bgLighten, scale, panel.imagePath ?? '', panel.protrudeImagePath ?? panel.finishMaskPath ?? ''].join('|')
+    return ['v14', s.pitch, s.look, s.lines, s.grad, s.bgLighten, scale, panel.imagePath ?? '', panel.protrudeImagePath ?? panel.finishMaskPath ?? ''].join('|') + (panel.mangaBgOnly ? '|bg' : '')
 }
 
 /** いまの設定で仕上がっているか */
@@ -69,6 +69,26 @@ function pushHistory(): void {
 }
 
 /**
+ * 人物の形を用意する。切り分けてあるコマはその切り抜き。無ければ自動で作る（1 回作ったら使い回す）。
+ * 作れなかったら person は空（絵全体を同じ扱いにする）。
+ */
+export async function loadPersonShape(
+    projectPath: string,
+    panel: Panel,
+    img: HTMLImageElement
+): Promise<{ person?: HTMLImageElement; finishMaskPath?: string }> {
+    if (panel.protrudeImagePath) return { person: await loadImage(assetUrl(projectPath, panel.protrudeImagePath)), finishMaskPath: panel.finishMaskPath }
+    let finishMaskPath = panel.finishMaskPath
+    try {
+        if (!finishMaskPath && (await matteReady())) finishMaskPath = await buildFinishMask(projectPath, panel, img)
+        if (finishMaskPath) return { person: await cutoutFromMask(projectPath, img, finishMaskPath), finishMaskPath }
+    } catch (e) {
+        console.error('finish: person mask', e)
+    }
+    return { finishMaskPath }
+}
+
+/**
  * 1 コマに仕上げをかける。かけられなかったら false。
  * `undoable` が真なら、かける直前の状態を履歴に積む（まとめてかけるときは、呼ぶ側が最初に 1 回だけ積む）。
  * 仕上げた絵は毎回別の名前で保存する（上書きすると、元に戻したときに前の絵が残っていない）。
@@ -87,21 +107,11 @@ export async function applyFinishToPanel(
     if (!window.electron.resolveAssetPath(projectPath, panel.imagePath)) return false
     const scale = Math.max(0.05, panel.imageScale ?? 1)
     const img = await loadImage(assetUrl(projectPath, panel.imagePath))
-    // 人物の形: 切り分けてあるコマはその切り抜き。無ければ、仕上げ用に自動で作る（1 回作ったら使い回す）
-    let finishMaskPath = panel.finishMaskPath
-    let person: HTMLImageElement | undefined
-    if (panel.protrudeImagePath) person = await loadImage(assetUrl(projectPath, panel.protrudeImagePath))
-    else {
-        try {
-            if (!finishMaskPath && (await matteReady())) finishMaskPath = await buildFinishMask(projectPath, panel, img)
-            if (finishMaskPath) person = await cutoutFromMask(projectPath, img, finishMaskPath)
-        } catch (e) {
-            // 形が作れなくても、絵全体を同じ扱いにして仕上げる
-            console.error('finish: person mask', e)
-        }
-    }
+    const { person, finishMaskPath } = await loadPersonShape(projectPath, panel, img)
     const key = finishKeyOf({ ...panel, finishMaskPath }, settings)
     const done = finishImage(img, settings, scale * EXPORT_RATIO, person)
+    // 「背景だけにかける」コマは、仕上げた絵の上に元の人物を戻す
+    if (panel.mangaBgOnly && person) done.dataUrl = await keepPersonOver(done.dataUrl, person)
     const mainRes = await window.electron.saveMangaPng(projectPath, panelId, 'main', done.dataUrl, true)
     // 人物を切り分けてあるコマは、仕上げた絵に同じ形を当てて「仕上げた人物」も作る（はみ出し・重ね順に使う）
     const peoplePath = panel.protrudeImagePath
