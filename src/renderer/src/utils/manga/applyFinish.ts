@@ -38,7 +38,7 @@ export const canFinish = (panel: Panel): boolean => !!panel.imagePath
 export function finishKeyOf(panel: Panel, s: FinishSettings): string {
     const scale = Math.round((panel.imageScale ?? 1) * 100) / 100
     // 先頭は焼き方の版。焼き方を変えたら上げる（古い焼き方のコマを、かけ直しの対象にする）
-    return ['v14', s.pitch, s.look, s.lines, s.grad, s.bgLighten, scale, panel.imagePath ?? '', panel.protrudeImagePath ?? panel.finishMaskPath ?? ''].join('|') + (panel.mangaBgOnly ? '|bg' : '')
+    return ['v15', s.pitch, s.look, s.lines, s.grad, s.bgLighten, scale, panel.imagePath ?? '', panel.protrudeImagePath ?? panel.finishMaskPath ?? ''].join('|') + (panel.mangaBgOnly ? '|bg' : '')
 }
 
 /** いまの設定で仕上がっているか */

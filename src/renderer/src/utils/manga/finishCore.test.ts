@@ -160,4 +160,15 @@ describe('finishCore', () => {
         expect(dark).toBeGreaterThan(0.05)
         expect(dark).toBeLessThan(0.7)
     })
+
+    it('黒の境目は、すぐ上にある濃い灰色の固まり（服）を飛び越えない', () => {
+        // 髪（ほぼ黒）・濃い灰色の服（80 前後）・明るい背景。服のすぐ上はほとんど画素が無い
+        const hist = new Uint32Array(256)
+        for (let v = 0; v <= 4; v++) hist[v] = 300
+        for (let v = 40; v <= 76; v++) hist[v] = 6
+        for (let v = 77; v <= 86; v++) hist[v] = 200
+        for (let v = 200; v <= 250; v++) hist[v] = 150
+        const t = snapThresholds(hist, { white: 176, light: 128, black: 70 })
+        expect(t.black).toBeLessThan(77)
+    })
 })

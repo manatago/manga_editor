@@ -125,6 +125,8 @@ export function toneOf(v: number, look: FinishLook): number {
 
 /** 境目を動かしてよい幅（±）。動かしすぎるとコマごとに濃さがばらつく */
 const SNAP = 22
+/** 黒の境目を明るい方へ動かすとき、新しく黒ベタに入ってよい面積（絵全体に対する割合） */
+const BLACK_UP_MASS = 0.01
 
 /**
  * 切り分けの境目を、その絵で画素が少ない明るさ（色と色のあいだ）へ寄せる。
@@ -159,7 +161,14 @@ export function snapThresholds(hist: ArrayLike<number>, base: Thresholds, from: 
     }
     const up = (k: keyof Thresholds): number => (base[k] < from[k] ? 4 : SNAP)
     // 黒の境目は、暗い方へは広めに探す（濃い灰色の服の固まりを黒ベタと網点に割らず、固まりごと網点にする）
-    const black = snap(base.black, Math.min(20, base.black), 235, up('black'), 36)
+    // 明るい方へは、固まりを飛び越えない所までしか動かさない。飛び越えると、境目のすぐ上にある濃い灰色の服が
+    // 丸ごと黒ベタになり、髪・服・かばんが 1 つの黒い塊になる（境目の上が空いていると、そこへ吸い寄せられていた）
+    let blackUp = 0
+    for (let acc = 0; blackUp < up('black'); blackUp++) {
+        acc += hist[Math.min(255, base.black + blackUp + 1)]
+        if (acc > total * BLACK_UP_MASS) break
+    }
+    const black = snap(base.black, Math.min(20, base.black), 235, blackUp, 36)
     const light = snap(base.light, black + 12, 240, up('light'))
     const white = snap(base.white, light + 12, 250, up('white'))
     return { white, light, black }
