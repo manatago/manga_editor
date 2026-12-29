@@ -2,6 +2,7 @@ import React from 'react'
 import { X, GitBranch, Sparkles, Monitor, Moon, Sun, ChevronRight } from 'lucide-react'
 import { useMangaStore } from '../store/useMangaStore'
 import type { ThemeMode } from '../store/useMangaStore'
+import { PROJECT_KINDS } from './ProjectKindModal'
 
 /**
  * アプリ全体の設定ハブ。あちこちに散っていた「設定」をここへ集約する。
@@ -22,6 +23,9 @@ export const AppSettingsModal: React.FC<Props> = ({ isOpen, onClose, onOpenGitSy
     const novelaiOk = novelaiConnection.state === 'ok'
     const theme = useMangaStore((s) => s.theme)
     const setTheme = useMangaStore((s) => s.setTheme)
+    const hasProject = useMangaStore((s) => !!s.currentProjectPath)
+    const projectKind = useMangaStore((s) => s.projectKind)
+    const setProjectKind = useMangaStore((s) => s.setProjectKind)
 
     const THEME_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string; icon: React.ReactNode }> = [
         { value: 'dark', label: 'ダーク', icon: <Moon size={14} /> },
@@ -58,6 +62,26 @@ export const AppSettingsModal: React.FC<Props> = ({ isOpen, onClose, onOpenGitSy
                 </div>
 
                 <div className="p-4 space-y-2">
+                    {/* この作品の種類（白黒／カラー）。画面に出す道具を切り替える。作品を開いているときだけ */}
+                    {hasProject && (
+                        <div className="w-full px-3 py-3 rounded-xl bg-zinc-800/60 border border-zinc-800">
+                            <span className="block text-sm font-bold text-zinc-100">この作品の種類</span>
+                            <span className="block text-[11px] text-zinc-500 mb-2">出す道具が変わります。絵やコマはそのままです</span>
+                            <div className="grid grid-cols-2 gap-2">
+                                {PROJECT_KINDS.map((k) => (
+                                    <button
+                                        key={k.kind}
+                                        type="button"
+                                        onClick={() => setProjectKind(k.kind)}
+                                        title={k.lines.join('／')}
+                                        className={`py-2 rounded-lg text-xs font-bold border transition-colors ${projectKind === k.kind ? 'bg-blue-600 border-blue-500 text-white' : 'bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}
+                                    >
+                                        {k.title}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     {/* 同期（Git / LFS）。接続設定はこの中にある */}
                     <button
                         type="button"

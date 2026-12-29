@@ -104,6 +104,7 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
     }, [])
     const [compositorOpen, setCompositorOpen] = useState(false)
     const [finishOpen, setFinishOpen] = useState(false)
+    const isColor = useMangaStore((st) => st.projectKind === 'color')
     const [toolsOpen, setToolsOpen] = useState(false)
     const [exportOpen, setExportOpen] = useState(false)
     const [mosaicOpen, setMosaicOpen] = useState(false)
@@ -197,15 +198,18 @@ const SidebarLeft: React.FC<SidebarLeftProps> = ({
                                         <ImagePlus size={15} />
                                         <span>背景＋人物の合成</span>
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setFinishOpen((v) => !v)}
-                                        className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-indigo-950/40 hover:bg-indigo-900/40 border border-indigo-800/40 transition-colors text-indigo-200 hover:text-indigo-100 text-xs font-bold"
-                                        title="作品のコマを、同じ設定で白・トーン・黒ベタと網点の絵にそろえます"
-                                    >
-                                        <Wand2 size={15} />
-                                        <span>仕上げをそろえる</span>
-                                    </button>
+                                    {/* 白黒作品だけ（カラー作品では仕上げを使わない） */}
+                                    {!isColor && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setFinishOpen((v) => !v)}
+                                            className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-indigo-950/40 hover:bg-indigo-900/40 border border-indigo-800/40 transition-colors text-indigo-200 hover:text-indigo-100 text-xs font-bold"
+                                            title="作品のコマを、同じ設定で白・トーン・黒ベタと網点の絵にそろえます"
+                                        >
+                                            <Wand2 size={15} />
+                                            <span>仕上げをそろえる</span>
+                                        </button>
+                                    )}
                                 </div>
                             )}
                         </div>

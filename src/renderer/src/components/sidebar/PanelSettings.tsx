@@ -1,6 +1,6 @@
 import React from 'react'
 import { Trash2, Layers, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, FolderOpen, ChevronsUp, ChevronsDown, CircleX } from 'lucide-react'
-import { FadeDirection, Panel } from '../../store/useMangaStore'
+import { FadeDirection, Panel, useMangaStore } from '../../store/useMangaStore'
 import type { GradientType } from '../../store/types'
 import { PanelTypeIcon } from '../icons/PanelTypeIcon'
 import { DOT_CIRCLE_COLORS } from '../effects/StippleCircles'
@@ -104,6 +104,11 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
 
 
     // 見出しを閉じていても分かるよう、中の設定が効いているかを見出しの印で出す
+    // カラー作品では白黒向けの道具（トーン・漫画化）を隠す。ただし、すでに使っているコマでは外せるように出す
+    const isColor = useMangaStore((s) => s.projectKind === 'color')
+    const hasTone = !!panel.fgTonePath || !!panel.midTonePath || !!panel.backgroundImagePath
+    const showTones = !isColor || hasTone
+    const showMangaTools = !isColor || !!panel.isManga || !!panel.mangaBgOnly
     const adjustActive =
         (panel.blurRadius ?? 0) > 0 || (panel.imageBrightness ?? 0) !== 0 || (panel.imageContrast ?? 0) !== 0 || (panel.imageSaturation ?? 0) !== 0 || !!panel.isGrayscale || !!panel.mangaBgOnly
     const effectsActive =
@@ -170,7 +175,7 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
 
             {panel.imagePath && (
                 <Section id="panel-adjust" title="画像の調整" active={adjustActive}>
-                {panel.imagePath && (
+                {panel.imagePath && showMangaTools && (
                     <button
                         onClick={() => {
                             updatePanel(panel.id, { mangaBgOnly: !panel.mangaBgOnly })
@@ -321,9 +326,11 @@ const PanelSettings: React.FC<PanelSettingsProps> = ({ panel, updatePanel, remov
                 </Section>
             )}
 
-            <Section id="panel-tones" title="トーン" active={!!panel.fgTonePath || !!panel.midTonePath || !!panel.backgroundImagePath}>
-                <PanelToneSlots panel={panel} updatePanel={updatePanel} />
-            </Section>
+            {showTones && (
+                <Section id="panel-tones" title="トーン" active={hasTone}>
+                    <PanelToneSlots panel={panel} updatePanel={updatePanel} />
+                </Section>
+            )}
 
             <Section id="panel-effects" title="エフェクト" active={effectsActive}>
                     <div>

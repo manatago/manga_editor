@@ -478,8 +478,16 @@ export interface BackgroundLibraryImage {
     addedAt: string
 }
 
+/**
+ * 作品の種類。'mono' は白黒漫画（仕上げ・トーンを使う。今までの作品はすべてこれ）、
+ * 'color' はカラー作品（仕上げ・トーンなど白黒向けの道具を隠す）。画面に出す道具を切り替えるだけで、絵のデータは変えない。
+ */
+export type ProjectKind = 'mono' | 'color'
+
 export interface MangaProjectData {
     pages: Page[]
+    /** 作品の種類。無ければ白黒（'mono' のときは書き出さない。既存の manga.json を変えないため） */
+    projectKind?: ProjectKind
     /** 削除せず保管したページ（完全削除の代わり。いつでも復元できる） */
     archivedPages?: Page[]
     /** @deprecated 「最後に見ていたページ」は端末ローカル(localStorage)に保持。manga.json には保存しない（同期のノイズ防止）。旧データ読込の後方互換のため任意で残す */

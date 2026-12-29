@@ -165,4 +165,19 @@ describe('Assets整理（cleanupAssets）', () => {
         const moved = electron.moveAssetToTrash.mock.calls.map((c) => c[1])
         expect(moved).toEqual([`${ROOT}/assets/images/unused.png`])
     })
+
+    it('作品の種類: カラーは保存データに残り、白黒は書かない（既存の manga.json を変えない）', () => {
+        useMangaStore.getState().setCurrentProject(ROOT)
+        useMangaStore.getState().setProjectData({ pages: [] })
+        expect(useMangaStore.getState().projectKind).toBe('mono')
+        expect('projectKind' in useMangaStore.getState().getProjectData()).toBe(false)
+
+        useMangaStore.getState().setProjectData({ pages: [], projectKind: 'color' })
+        expect(useMangaStore.getState().projectKind).toBe('color')
+        expect(useMangaStore.getState().getProjectData().projectKind).toBe('color')
+
+        // 別の（白黒の）作品を開いたら、前の作品の種類を持ち越さない
+        useMangaStore.getState().setProjectData({ pages: [] })
+        expect(useMangaStore.getState().projectKind).toBe('mono')
+    })
 })

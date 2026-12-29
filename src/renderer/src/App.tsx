@@ -17,6 +17,7 @@ import { GitSyncModal } from './components/GitSyncModal/GitSyncModal'
 import { ReferencePagesModal } from './components/ReferencePagesModal/ReferencePagesModal'
 import { AppSettingsModal } from './components/AppSettingsModal'
 import { NovelAISettingsModal } from './components/NovelAISettingsModal'
+import { ProjectKindModal } from './components/ProjectKindModal'
 import { useMangaStore, PanelType, type BubbleType } from './store/useMangaStore'
 import { lastPageKey } from './store/slices/projectSlice'
 import {
@@ -90,6 +91,9 @@ function App(): React.JSX.Element {
     const [isReferencePagesOpen, setIsReferencePagesOpen] = useState(false)
     const [isAppSettingsOpen, setIsAppSettingsOpen] = useState(false)
     const [isNovelaiSettingsOpen, setIsNovelaiSettingsOpen] = useState(false)
+    // 新規作成は、先に作品の種類（白黒／カラー）を選んでからフォルダ選びへ進む
+    const [isKindPickerOpen, setIsKindPickerOpen] = useState(false)
+    const startCreateNew = (): void => setIsKindPickerOpen(true)
     const [projectMenuOpen, setProjectMenuOpen] = useState(false)
     const [closePrompt, setClosePrompt] = useState<GitRepoStatus | null>(null)
     const [closeBusy, setCloseBusy] = useState(false)
@@ -325,7 +329,7 @@ function App(): React.JSX.Element {
                         onExportAllPagesPDF={(format, hideMosaic) => handleExportAllPagesPDF({ format, hideMosaic })}
                         onExportText={handleExportText}
                         onOpenTemplateModal={() => setIsTemplateModalOpen(true)}
-                        handleCreateNew={handleCreateNew}
+                        handleCreateNew={startCreateNew}
                         handleOpenProject={handleOpenProject}
                         currentProjectPath={currentProjectPath}
                         onCollapse={() => setLeftSidebarOpen(false)}
@@ -464,7 +468,7 @@ function App(): React.JSX.Element {
             <TemplateModal
                 isOpen={isTemplateModalOpen}
                 onClose={() => setIsTemplateModalOpen(false)}
-                onCreateNew={handleCreateNew}
+                onCreateNew={startCreateNew}
                 onOpenProject={handleOpenProject}
                 onSelectTemplate={(id) => {
                     handleUseTemplate(id)
@@ -505,6 +509,15 @@ function App(): React.JSX.Element {
                 onClose={() => setIsAppSettingsOpen(false)}
                 onOpenGitSync={() => setIsGitSyncModalOpen(true)}
                 onOpenNovelai={() => setIsNovelaiSettingsOpen(true)}
+            />
+
+            <ProjectKindModal
+                isOpen={isKindPickerOpen}
+                onClose={() => setIsKindPickerOpen(false)}
+                onPick={(kind) => {
+                    setIsKindPickerOpen(false)
+                    void handleCreateNew(kind)
+                }}
             />
 
             <NovelAISettingsModal

@@ -42,6 +42,8 @@ export const PanelItem: React.FC<{
     const [isShiftPressed, setIsShiftPressed] = React.useState(false)
     const [imageEditMode, setImageEditMode] = React.useState<ImageEditMode>('move')
     const [mangaBusy, setMangaBusy] = useState(false)
+    // カラー作品では「漫画 弱/中/強/仕上」を出さない（すでにかけてあるコマでは外せるように出す）
+    const isColor = useMangaStore((s) => s.projectKind === 'color')
     const openPanelWandEditor = useMangaStore((s) => s.openPanelWandEditor)
     const points = getPanelPoints(panel)
     const setActiveAlignmentGuides = useMangaStore((s) => s.setActiveAlignmentGuides)
@@ -391,7 +393,7 @@ export const PanelItem: React.FC<{
                         isManga={!!panel.isManga}
                         mangaLevel={panel.mangaLevel}
                         mangaBusy={mangaBusy}
-                        onSetManga={!!currentProjectPath && !!panel.imagePath ? handleSetManga : undefined}
+                        onSetManga={!!currentProjectPath && !!panel.imagePath && (!isColor || !!panel.isManga) ? handleSetManga : undefined}
                         novelaiActive={novelaiActive}
                         onNovelAI={() => openNovelAIForPanel(panel.id)}
                     />

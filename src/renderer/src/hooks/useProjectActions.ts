@@ -1,12 +1,13 @@
 import { useMangaStore } from '../store/useMangaStore'
 import { showError } from '../utils/dialogs'
+import type { ProjectKind } from '../store/types'
 
 export const useProjectActions = () => {
     // アクション関数は安定参照なので個別に取り出す（状態は購読しない＝編集のたびに再描画しない）
     const setCurrentProject = useMangaStore((s) => s.setCurrentProject)
     const setProjectData = useMangaStore((s) => s.setProjectData)
 
-    const handleCreateNew = async () => {
+    const handleCreateNew = async (kind: ProjectKind = 'mono') => {
         if (!window.electron) return
         try {
             const folderPath = await window.electron.selectFolder()
@@ -16,6 +17,11 @@ export const useProjectActions = () => {
             setCurrentProject(projectPath)
             const projectData = await window.electron.loadProject(projectPath)
             setProjectData(projectData)
+            if (kind !== 'mono') {
+                // 種類は作った直後に書き込む（ページを足す前に閉じても残るように）
+                useMangaStore.getState().setProjectKind(kind)
+                await useMangaStore.getState().saveProject()
+            }
             return projectPath
         } catch (error) {
             console.error('useProjectActions: handleCreateNew error:', error)

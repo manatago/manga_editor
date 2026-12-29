@@ -1,6 +1,6 @@
 import { StateCreator } from 'zustand'
 import type { MangaState } from '../useMangaStore'
-import type { PageTemplate, MangaProjectData, Page } from '../types'
+import type { PageTemplate, MangaProjectData, Page, ProjectKind } from '../types'
 import { physicalFileToRelative, isAssetTrashRelativePath } from '../../utils/projectAssets'
 import { normalizeReferenceCharacters } from '../../utils/referenceCharacters'
 import { arrangePages, normalizeChapters } from '../../utils/chapters'
@@ -13,8 +13,14 @@ import { resetHistoryCoalesce } from '../helpers'
 /** 「最後に見ていたページ」を端末ローカルに保持するための localStorage キー（プロジェクト単位） */
 export const lastPageKey = (projectPath: string): string => `mango:lastPage:${projectPath}`
 
+/** 保存するときの作品の種類。白黒は書かない（既存の manga.json に差分を出さない） */
+const kindOf = (kind: ProjectKind): { projectKind?: ProjectKind } => (kind === 'color' ? { projectKind: 'color' } : {})
+
 export interface ProjectSlice {
     currentProjectPath: string | null
+    /** 作品の種類（白黒／カラー）。画面に出す道具の切り替えに使う */
+    projectKind: ProjectKind
+    setProjectKind: (kind: ProjectKind) => void
     templates: PageTemplate[]
     isSaving: boolean
     lastSavedAt: number | null
@@ -29,6 +35,7 @@ export interface ProjectSlice {
         backgroundLibrary?: MangaProjectData['backgroundLibrary']
         manuscript?: string
         chapters?: MangaProjectData['chapters']
+        projectKind?: MangaProjectData['projectKind']
     }) => void
     getProjectData: () => MangaProjectData
     saveProject: () => Promise<void>
@@ -41,6 +48,8 @@ export interface ProjectSlice {
 
 export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> = (set, get) => ({
     currentProjectPath: null,
+    projectKind: 'mono',
+    setProjectKind: (kind) => set({ projectKind: kind }),
     templates: [],
     isSaving: false,
     lastSavedAt: null,
@@ -89,6 +98,7 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
             manuscript: typeof data.manuscript === 'string' ? data.manuscript : '',
             manuscriptSelection: null,
             chapters,
+            projectKind: data.projectKind === 'color' ? 'color' : 'mono',
             // 別プロジェクト（またはプル後の再読込）に前の状態の履歴を持ち越さない。
             // 持ち越すと undo で前プロジェクトのページが復元され、自動保存で上書きされる。
             selectedMaterialId: null,
@@ -109,7 +119,8 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
                 referenceCharacters: state.referenceCharacters,
                 backgroundLibrary: state.backgroundLibrary,
                 manuscript: state.manuscript,
-                chapters: state.chapters
+                chapters: state.chapters,
+                ...kindOf(state.projectKind)
             }
         }
         const pages = state.pages.map((page) => relativizePageAssets(page, pp))
@@ -120,7 +131,8 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
             referenceCharacters: state.referenceCharacters,
             backgroundLibrary: state.backgroundLibrary,
             manuscript: state.manuscript,
-            chapters: state.chapters
+            chapters: state.chapters,
+            ...kindOf(state.projectKind)
         }
     },
 
