@@ -26,6 +26,8 @@ export const AppSettingsModal: React.FC<Props> = ({ isOpen, onClose, onOpenGitSy
     const hasProject = useMangaStore((s) => !!s.currentProjectPath)
     const projectKind = useMangaStore((s) => s.projectKind)
     const setProjectKind = useMangaStore((s) => s.setProjectKind)
+    const novelaiPrompts = useMangaStore((s) => s.novelaiPrompts)
+    const setNovelaiPrompts = useMangaStore((s) => s.setNovelaiPrompts)
 
     const THEME_OPTIONS: ReadonlyArray<{ value: ThemeMode; label: string; icon: React.ReactNode }> = [
         { value: 'dark', label: 'ダーク', icon: <Moon size={14} /> },
@@ -81,6 +83,23 @@ export const AppSettingsModal: React.FC<Props> = ({ isOpen, onClose, onOpenGitSy
                                 ))}
                             </div>
                         </div>
+                    )}
+                    {/* 二次創作向け: AI ラフ案でコマごとの NovelAI 用プロンプトも作る。作品を開いているときだけ */}
+                    {hasProject && (
+                        <label className="w-full px-3 py-3 rounded-xl bg-zinc-800/60 border border-zinc-800 flex items-start gap-3 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                className="mt-1"
+                                checked={novelaiPrompts}
+                                onChange={(e) => setNovelaiPrompts(e.target.checked)}
+                            />
+                            <span>
+                                <span className="block text-sm font-bold text-zinc-100">AI ラフ案で NovelAI 用のプロンプトも作る</span>
+                                <span className="block text-[11px] text-zinc-500">
+                                    二次創作向け。コマごとに場面とキャラのしぐさを英語で書かせ、コマの NovelAI 生成に入れておきます。キャラの見た目は参照キャラのプロンプト（NovelAI で効くキャラ名）を使います
+                                </span>
+                            </span>
+                        </label>
                     )}
                     {/* 同期（Git / LFS）。接続設定はこの中にある */}
                     <button

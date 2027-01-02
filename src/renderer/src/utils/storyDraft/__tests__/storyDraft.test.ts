@@ -9,6 +9,7 @@ import {
     buildDraftSystem,
     layoutSpecToRects,
     OUTLINE_SYSTEM,
+    buildOutlineSystem,
     normalizeDraft,
     normalizeOutline
 } from '../draft'
@@ -46,6 +47,18 @@ describe('ラフ案: 依頼文と型', () => {
         expect(page.properties.template).toBeUndefined()
         const withT = (buildDraftSchema(['自作A']) as any).properties.pages.items
         expect(withT.properties.template.enum).toEqual(['', '自作A'])
+    })
+
+    it('成人向けの場面: 既定（Claude）は「作者が記入」、allowAdult なら書かせる', () => {
+        expect(OUTLINE_SYSTEM).toContain('（作者が記入）」としておく')
+        expect(buildDraftSystem()).toContain('（作者が記入）」としておく')
+        const outline = buildOutlineSystem({ allowAdult: true })
+        const draft = buildDraftSystem([], { allowAdult: true })
+        for (const sys of [outline, draft]) {
+            expect(sys).not.toContain('露骨な描写やセリフは書かない')
+            expect(sys).toContain('ほかの場面と同じように具体的に書く')
+            expect(sys).toContain('大枠にないことを足さない')
+        }
     })
 
     it('依頼文に「足さない」決まり・作る範囲・自作テンプレートが入る', () => {

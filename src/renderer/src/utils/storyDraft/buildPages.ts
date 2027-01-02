@@ -2,7 +2,7 @@
  * ラフ案（DraftPage）を、漫画野郎の通常のページ（Page/Panel/Bubble）へ展開する。
  * 台本モードの手動操作（レイアウト適用・セリフ追加）と同じ部品・同じ配置計算を使う。
  */
-import type { Bubble, Page, PageTemplate, Panel, ReferenceCharacter } from '../../store/types'
+import type { Bubble, NovelAIAspect, NovelAIPanelConfig, Page, PageTemplate, Panel, ReferenceCharacter } from '../../store/types'
 import { newId } from '../../store/helpers'
 import { createPanel } from '../../store/slices/panelSlice'
 import { createBubble } from '../../store/slices/bubbleSlice'
@@ -11,7 +11,7 @@ import { PANEL_PADDING, BUBBLE_GAP, resolvePanelRects, type Box } from '../scrip
 import { getBubbleAutoFitSafeRatio, layoutVerticalText } from '../../components/utils/bubbleTextLayout'
 import { isNarrationKind, propsForKind } from '../script/lineKinds'
 import { buildCharacterFontMap } from '../../data/fontFamilies'
-import type { BubblePos, DraftPage, PanelSkew } from './draft'
+import type { BubblePos, DraftNovelAI, DraftPage, PanelSkew } from './draft'
 
 const PAGE_W = 840
 const PAGE_H = 1188
@@ -88,6 +88,49 @@ function skewToShape(skew: PanelSkew | null | undefined): Partial<Panel> {
         : { type: 'trapezoid-h', slant: tl, offsetB: tr, offsetC: br, offsetD: bl }
 }
 
+/** コマの縦横比に近い NovelAI の画像サイズ */
+export function aspectForPanel(width: number, height: number): NovelAIAspect {
+    const r = width / Math.max(1, height)
+    if (r >= 2.4) return 'wide'
+    if (r <= 0.42) return 'tall'
+    if (r >= 1.25) return 'landscape'
+    if (r <= 0.8) return 'portrait'
+    return 'square'
+}
+
+/**
+ * AI ラフ案の NovelAI 用プロンプトを、コマの NovelAI 生成の入力にする。
+ * - 参照キャラに登録のある人物は、そのキャラを選んだ状態にし、しぐさを characterActions に入れる（見た目は登録プロンプト）
+ * - 登録の無い人物は、英語の名前としぐさを場面のプロンプトの後ろへ足す（NovelAI が名前で知っているキャラ向け）
+ * 参照キャラは最大 6 体まで（生成画面の上限）
+ */
+export function novelaiConfigFromDraft(
+    n: DraftNovelAI,
+    referenceCharacters: ReferenceCharacter[],
+    size: { width: number; height: number }
+): NovelAIPanelConfig {
+    const byName = new Map(referenceCharacters.map((c) => [c.name.trim(), c]))
+    const ids: string[] = []
+    const actions: Record<string, string> = {}
+    const extra: string[] = []
+    for (const ch of n.characters) {
+        const ref = byName.get(ch.name)
+        if (ref && !ids.includes(ref.id) && ids.length < 6) {
+            ids.push(ref.id)
+            if (ch.action) actions[ref.id] = ch.action
+        } else if (!ref) {
+            extra.push([ch.name, ch.action].filter(Boolean).join(', '))
+        }
+    }
+    const situation = [n.situation, ...extra].filter(Boolean).join(', ')
+    return {
+        ...(situation ? { situationPrompt: situation } : {}),
+        aspect: aspectForPanel(size.width, size.height),
+        ...(ids.length > 0 ? { characterRefIds: ids } : {}),
+        ...(Object.keys(actions).length > 0 ? { characterActions: actions } : {})
+    }
+}
+
 export function buildPagesFromDraft(
     draft: DraftPage[],
     opts: { referenceCharacters: ReferenceCharacter[]; existingPageCount?: number; templates?: PageTemplate[] }
@@ -132,6 +175,9 @@ export function buildPagesFromDraft(
                 offsetD: rect.offsetD ?? 0,
                 ...(dp.template ? {} : skewToShape(dp.skews?.[i])),
                 ...(draftPanel.scene ? { sceneNote: draftPanel.scene } : {}),
+                ...(draftPanel.novelai
+                    ? { novelai: novelaiConfigFromDraft(draftPanel.novelai, opts.referenceCharacters, rect) }
+                    : {}),
                 // はみ出しは「予定」として持つ。人物の切り抜きを入れて「コマからはみ出す」を ON にしたとき、この辺だけ越える
                 ...(draftPanel.protrude?.length
                     ? {

@@ -78,6 +78,7 @@ export const NovelAIGenerationModal: React.FC = () => {
             negativeOverride: src.negativeOverride ?? '',
             aspect: src.aspect ?? 'portrait',
             characterRefIds: src.characterRefIds ?? [],
+            characterActions: src.characterActions ?? {},
             preciseRefs: src.preciseRefs ?? [],
             lastSeed: src.lastSeed
         })
@@ -124,6 +125,7 @@ export const NovelAIGenerationModal: React.FC = () => {
             !!merged.negativeOverride ||
             (merged.aspect && merged.aspect !== 'portrait') ||
             (merged.characterRefIds && merged.characterRefIds.length > 0) ||
+            (merged.characterActions && Object.values(merged.characterActions).some((v) => v.trim())) ||
             (merged.preciseRefs && merged.preciseRefs.length > 0) ||
             merged.lastSeed != null ||
             (merged.history && merged.history.length > 0)
@@ -144,6 +146,17 @@ export const NovelAIGenerationModal: React.FC = () => {
         }
         return out
     }, [referenceCharacters, form.characterRefIds])
+
+    /**
+     * キャラごとのプロンプト = 登録の見た目 + このコマでのしぐさ。
+     * 見た目（登録プロンプト）が空のキャラは今までどおり送らない（しぐさだけでは誰か分からないため）
+     */
+    const charPromptWithAction = (c: ReferenceCharacter): string => {
+        const base = (c.positivePrompt ?? '').trim()
+        if (!base) return ''
+        const action = (form.characterActions?.[c.id] ?? '').trim()
+        return action ? `${base}, ${action}` : base
+    }
 
     const toggleCharacterRef = (id: string): void => {
         const cur = form.characterRefIds ?? []
@@ -321,7 +334,7 @@ export const NovelAIGenerationModal: React.FC = () => {
             const charPromptsPayload = selectedCharacters
                 .map((c) => ({
                     name: c.name,
-                    prompt: (c.positivePrompt ?? '').trim(),
+                    prompt: charPromptWithAction(c),
                     uc: (c.negativePrompt ?? '').trim()
                 }))
                 .filter((p) => !!p.prompt)
@@ -471,7 +484,7 @@ export const NovelAIGenerationModal: React.FC = () => {
     ): Promise<NovelAIHistoryEntry | null> => {
         if (!window.electron?.novelaiInpaint || !panel || !currentProjectPath) return null
         const charPromptsPayload = selectedCharacters
-            .map((c) => ({ prompt: (c.positivePrompt ?? '').trim(), uc: (c.negativePrompt ?? '').trim() }))
+            .map((c) => ({ prompt: charPromptWithAction(c), uc: (c.negativePrompt ?? '').trim() }))
             .filter((p) => !!p.prompt)
         const negOverride = (form.negativeOverride ?? '').trim()
         // 部分再描画は毎回ランダムシード（null）にする。元画像の seed を使い回すと、同じマスク・
@@ -618,6 +631,32 @@ export const NovelAIGenerationModal: React.FC = () => {
                             onTogglePreciseRef={togglePreciseRefById}
                             onUpdatePreciseRef={updatePreciseRefById}
                         />
+
+                        {/* このコマでのキャラごとのしぐさ・表情（英語のタグ）。登録の見た目の後ろに足して送る */}
+                        {selectedCharacters.length > 0 && (
+                            <div className="space-y-1.5">
+                                <div className="text-xs font-bold text-zinc-300">キャラごとのしぐさ・表情（このコマだけ）</div>
+                                {selectedCharacters.map((c) => (
+                                    <label key={c.id} className="flex items-center gap-2">
+                                        <span className="w-20 shrink-0 truncate text-xs text-zinc-400" title={c.name}>
+                                            {c.name}
+                                        </span>
+                                        <input
+                                            type="text"
+                                            value={form.characterActions?.[c.id] ?? ''}
+                                            onChange={(e) =>
+                                                setForm({
+                                                    ...form,
+                                                    characterActions: { ...(form.characterActions ?? {}), [c.id]: e.target.value }
+                                                })
+                                            }
+                                            placeholder="例: sitting, arms crossed, annoyed"
+                                            className="flex-1 rounded-md bg-zinc-800 border border-zinc-700 px-2 py-1 text-xs text-zinc-100"
+                                        />
+                                    </label>
+                                ))}
+                            </div>
+                        )}
 
                         <PreciseRefList
                             preciseList={preciseList.filter((r) => r.source === 'composite')}

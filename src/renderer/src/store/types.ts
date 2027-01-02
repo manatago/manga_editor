@@ -272,6 +272,11 @@ export interface NovelAIPanelConfig {
     aspect?: NovelAIAspect
     /** 参照キャラクター ID（最大 6、order-based で左→右に並ぶ） */
     characterRefIds?: string[]
+    /**
+     * このコマでのキャラごとのしぐさ・表情（英語のタグ。キーは参照キャラ ID）。
+     * 生成時にそのキャラの登録プロンプトの後ろへ足す。AI ラフ案（NovelAI 用プロンプトを作る作品）が入れる
+     */
+    characterActions?: Record<string, string>
     /** 精密参照（最大 2 件） */
     preciseRefs?: PreciseReferenceEntry[]
     /** 直近使用したシード（再現用。空なら毎回ランダム） */
@@ -488,6 +493,11 @@ export interface MangaProjectData {
     pages: Page[]
     /** 作品の種類。無ければ白黒（'mono' のときは書き出さない。既存の manga.json を変えないため） */
     projectKind?: ProjectKind
+    /**
+     * AI ラフ案でコマごとの NovelAI 用プロンプトも作る（二次創作向け。NovelAI が知っているキャラ名で描く）。
+     * 無ければ作らない（false のときは書き出さない）
+     */
+    novelaiPrompts?: boolean
     /** 削除せず保管したページ（完全削除の代わり。いつでも復元できる） */
     archivedPages?: Page[]
     /** @deprecated 「最後に見ていたページ」は端末ローカル(localStorage)に保持。manga.json には保存しない（同期のノイズ防止）。旧データ読込の後方互換のため任意で残す */

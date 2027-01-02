@@ -247,6 +247,8 @@ declare global {
             }) => Promise<{ ok: true; data: unknown } | { ok: false; error: string }>
             /** 生成中のラフ案を中断する */
             storyDraftCancel: () => Promise<{ cancelled: boolean }>
+            /** ラフ案をどこで作るか（Claude Code か、STORY_DRAFT_BASE_URL の OpenAI 互換の窓口か） */
+            storyDraftBackend: () => Promise<{ kind: 'claude' } | { kind: 'openai-compat'; model: string }>
             /** 人物と背景の切り分け: モデル（約 1GB）がこの Mac にあるか */
             matteStatus: () => Promise<{ ready: boolean; bytes: number; downloading: boolean }>
             /** モデルをダウンロードする（初回だけ）。進み具合は onMatteDownloadProgress */

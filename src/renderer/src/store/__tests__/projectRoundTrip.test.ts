@@ -180,4 +180,18 @@ describe('Assets整理（cleanupAssets）', () => {
         useMangaStore.getState().setProjectData({ pages: [] })
         expect(useMangaStore.getState().projectKind).toBe('mono')
     })
+
+    it('NovelAI 用プロンプトを作る設定: オンだけ保存データに残り、別の作品へ持ち越さない', () => {
+        useMangaStore.getState().setCurrentProject(ROOT)
+        useMangaStore.getState().setProjectData({ pages: [] })
+        expect(useMangaStore.getState().novelaiPrompts).toBe(false)
+        expect('novelaiPrompts' in useMangaStore.getState().getProjectData()).toBe(false)
+
+        useMangaStore.getState().setProjectData({ pages: [], novelaiPrompts: true })
+        expect(useMangaStore.getState().novelaiPrompts).toBe(true)
+        expect(useMangaStore.getState().getProjectData().novelaiPrompts).toBe(true)
+
+        useMangaStore.getState().setProjectData({ pages: [] })
+        expect(useMangaStore.getState().novelaiPrompts).toBe(false)
+    })
 })

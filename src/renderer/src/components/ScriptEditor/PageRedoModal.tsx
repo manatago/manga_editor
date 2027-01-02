@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Loader2, RefreshCw, X } from 'lucide-react'
 import { useMangaStore } from '../../store/useMangaStore'
-import { buildDraftSchema, buildDraftSystem, buildPageRedoPrompt, normalizeDraft } from '../../utils/storyDraft/draft'
+import { buildDraftSchema, buildDraftSystem, buildPageRedoPrompt, normalizeDraft, promptOptionsForBackend } from '../../utils/storyDraft/draft'
 import { buildPagesFromDraft } from '../../utils/storyDraft/buildPages'
 import { countPagesWithArt, pageContent } from '../../utils/chapters'
 
@@ -55,8 +55,10 @@ export const PageRedoModal: React.FC<{ pageId: string | null; onClose: () => voi
         try {
             // ページ割りは、章のページ数と数が合っているときだけ当てにする（ずれていると別のページの内容を渡してしまう）
             const summary = chapter && chapter.outline.length === group.length ? chapter.outline[inGroup]?.summary : undefined
+            // 作り先（成人向けの場面を書かせるか）と、作品の設定（NovelAI 用のプロンプトも作るか）で依頼を作り分ける
+            const opts = { ...(await promptOptionsForBackend()), novelai: useMangaStore.getState().novelaiPrompts }
             const res = await window.electron.storyDraftGenerate({
-                system: buildDraftSystem(templates),
+                system: buildDraftSystem(templates, opts),
                 prompt: buildPageRedoPrompt({
                     story: chapter?.story ?? '',
                     characters: referenceCharacters.map((c) => ({ name: c.name, gender: c.gender })),
@@ -69,7 +71,7 @@ export const PageRedoModal: React.FC<{ pageId: string | null; onClose: () => voi
                     revisionNote: note,
                     keepLines
                 }),
-                schema: buildDraftSchema(templates.map((t) => t.name))
+                schema: buildDraftSchema(templates.map((t) => t.name), opts)
             })
             if (!res.ok) return setError(res.error)
             const draft = normalizeDraft(res.data, templates).slice(0, 1)

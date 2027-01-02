@@ -37,9 +37,18 @@ export interface DraftLine {
 export type ProtrudeEdge = 'top' | 'right' | 'bottom' | 'left'
 export const PROTRUDE_EDGES: ProtrudeEdge[] = ['top', 'right', 'bottom', 'left']
 
+/** コマの NovelAI 用プロンプト（英語のタグ）。作品の設定で「NovelAI 用のプロンプトも作る」がオンのときだけ */
+export interface DraftNovelAI {
+    /** 画角・人数・背景・光など、人物ごと以外のタグ */
+    situation: string
+    /** 写る人物（画面の左から右の順）。name は登場人物の一覧の表記 */
+    characters: { name: string; action: string }[]
+}
+
 export interface DraftPanel {
     /** このコマに描く内容のメモ */
     scene: string
+    novelai?: DraftNovelAI
     lines: DraftLine[]
     /** 人物がコマの枠を越えてはみ出す辺（はみ出さないコマは無し） */
     protrude?: ProtrudeEdge[]
@@ -156,7 +165,25 @@ export const OUTLINE_SCHEMA = {
     additionalProperties: false
 } as const
 
-export function buildDraftSchema(templateNames: string[] = []): unknown {
+const NOVELAI_PANEL_SCHEMA = {
+    type: 'object',
+    properties: {
+        situation: { type: 'string' },
+        characters: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: { name: { type: 'string' }, action: { type: 'string' } },
+                required: ['name', 'action'],
+                additionalProperties: false
+            }
+        }
+    },
+    required: ['situation', 'characters'],
+    additionalProperties: false
+}
+
+export function buildDraftSchema(templateNames: string[] = [], o: PromptOptions = {}): unknown {
     const pageProps: Record<string, unknown> = {
         layout: {
             type: 'object',
@@ -206,6 +233,11 @@ export function buildDraftSchema(templateNames: string[] = []): unknown {
                 additionalProperties: false
             }
         }
+    }
+    if (o.novelai) {
+        const item = (pageProps.panels as { items: { properties: Record<string, unknown>; required: string[] } }).items
+        item.properties.novelai = NOVELAI_PANEL_SCHEMA
+        item.required.push('novelai')
     }
     pageProps.backdrop = {
         type: 'object',
@@ -349,7 +381,23 @@ function describeCharacters(characters: DraftCharacter[]): string {
     return characters.map((c) => `- ${c.name}${g(c.gender) ? `（${g(c.gender)}）` : ''}`).join('\n')
 }
 
-const COMMON_RULES = `あなたは日本の漫画のネーム（コマ割りと台本の下書き）を作る編集者兼作家です。
+/** 依頼文の組み立て方の違い（どの AI に頼むかで変わるところ） */
+export interface PromptOptions {
+    /**
+     * 成人向けの場面も書かせる。制限のない自前のモデル（RunPod など）で作るときだけ true。
+     * Claude は露骨な場面を断ってラフ案ごと失敗するので、既定では「（作者が記入）」にさせる。
+     */
+    allowAdult?: boolean
+    /** コマごとの NovelAI 用プロンプトも作らせる（二次創作向け） */
+    novelai?: boolean
+}
+
+const ADULT_SKIP_RULE =
+    '- 成人向けの場面が大枠に含まれる場合、その場面の露骨な描写やセリフは書かない。場面の流れとページ配分だけを簡潔に示し、内容は「（作者が記入）」としておく。それ以外の場面は通常どおり書く。'
+const ADULT_WRITE_RULE =
+    '- 成人向けの場面が大枠に含まれる場合も、ほかの場面と同じように具体的に書く。絵のメモ（scene）の構図・人物・しぐさも、セリフも、ぼかしたり省いたり「（作者が記入）」としたりしない。'
+
+const commonRules = (o: PromptOptions = {}): string => `あなたは日本の漫画のネーム（コマ割りと台本の下書き）を作る編集者兼作家です。
 作者が書いた章の内容（大枠）をもとに、作者が後から手直しする前提の「ラフ案」を作ります。
 
 # いちばん大事な決まり：大枠にないことを足さない
@@ -360,10 +408,10 @@ const COMMON_RULES = `あなたは日本の漫画のネーム（コマ割りと�
 - 迷ったら足さない。作者が後で足す。
 
 # その他
-- 成人向けの場面が大枠に含まれる場合、その場面の露骨な描写やセリフは書かない。場面の流れとページ配分だけを簡潔に示し、内容は「（作者が記入）」としておく。それ以外の場面は通常どおり書く。
+${o.allowAdult ? ADULT_WRITE_RULE : ADULT_SKIP_RULE}
 - 返答は指定された型の JSON だけにする。`
 
-export const OUTLINE_SYSTEM = `${COMMON_RULES}
+export const buildOutlineSystem = (o: PromptOptions = {}): string => `${commonRules(o)}
 
 今回はページ割りを作ります。
 - 指定されたページ数ちょうどに分ける。大枠の出来事を、書かれた順のまま各ページに割り振る。
@@ -408,7 +456,44 @@ ${revise}
 この章を ${pageCount} ページのページ割りにしてください。`
 }
 
-export function buildDraftSystem(templates: PageTemplate[] = []): string {
+/** NovelAI 用プロンプトの書き方（作品の設定でオンのときだけ依頼文に入る） */
+const NOVELAI_RULES = `
+# NovelAI 用のプロンプト（novelai）
+コマごとに、画像生成 AI（NovelAI）に渡すプロンプトも作ります。そのコマの scene を英語のタグに直したものです。scene と食い違わないようにします。
+- タグは英語の小文字で、カンマ区切り（例: "cowboy shot, from side, 1girl, 1boy, indoors, guild hall, counter, morning, sunlight"）。文章にしない。
+- situation: 人物ごと以外のこと。
+  - 人数: 1girl / 2girls / 1boy / 1girl, 1boy など。人物を描かないコマは "no humans"。
+  - 画角: close-up / portrait / upper body / cowboy shot / full body / wide shot、角度: from side / from below / from above / from behind / pov / over the shoulder。
+  - 場所・背景・小物・時間帯・光（例: indoors, classroom, desk, window, evening, sunset, backlighting）。
+  - 周りの人（例: crowd, faceless, people in background）。
+  - キャラの名前や見た目（髪の色・服など）は situation に書かない。
+- characters: はっきり描く人物を、画面の左から右の順に並べる。周りの人は入れない。人物を描かないコマは空の配列。
+  - name: 登場人物の一覧にある人物は、その表記のまま（日本語のまま）書く。一覧にない人物は、NovelAI で通じる英語のキャラ名（例: "hatsune miku"）を書く。
+  - action: その人物のこのコマでの姿勢・動作・表情・視線を英語のタグで（例: "sitting, arms crossed, annoyed, looking at another"）。髪の色・服など見た目は書かない（登録済みの見た目が自動で付く）。
+`
+
+/** AI の返答の novelai 欄を取り出す。中身が無ければ undefined */
+function normalizeNovelAI(raw: unknown): DraftNovelAI | undefined {
+    if (!raw || typeof raw !== 'object') return undefined
+    const r = raw as { situation?: unknown; characters?: unknown }
+    const situation = typeof r.situation === 'string' ? r.situation.replace(/\s+/g, ' ').trim() : ''
+    const characters = (Array.isArray(r.characters) ? r.characters : [])
+        .map((c) => {
+            const ch = (c ?? {}) as { name?: unknown; action?: unknown }
+            return {
+                name: typeof ch.name === 'string' ? ch.name.trim() : '',
+                action: typeof ch.action === 'string' ? ch.action.replace(/\s+/g, ' ').trim() : ''
+            }
+        })
+        .filter((c) => c.name)
+    if (!situation && characters.length === 0) return undefined
+    return { situation, characters }
+}
+
+/** 既定（Claude 向け）のページ割りの依頼文 */
+export const OUTLINE_SYSTEM = buildOutlineSystem()
+
+export function buildDraftSystem(templates: PageTemplate[] = [], o: PromptOptions = {}): string {
     const templateSection =
         templates.length > 0
             ? `
@@ -417,7 +502,7 @@ export function buildDraftSystem(templates: PageTemplate[] = []): string {
 ${describeTemplates(templates)}
 `
             : ''
-    return `${COMMON_RULES}
+    return `${commonRules(o)}
 
 今回は、決まったページ割りに沿って、各ページのコマ割りとセリフを作ります。
 各ページに描いてよいのは、ページ割りのそのページの summary に書かれたことだけです。次のページの内容を先取りしない。
@@ -511,7 +596,7 @@ ${templateSection}
   - はみ出すコマの scene の「人物」には、どこが枠を越えるかを書く（例: 頭と肩が上の枠を越える）。
 - lines: そのコマのセリフ。絵だけで見せるコマは空の配列にする。1コマのセリフは多くても 3 つまで。
   - 擬音・効果音（ガラッ、バンッ など）は lines に入れない。scene の「背景」の行の最後に「効果音: ガラッ」のように書く（作者が描き文字で入れる）。
-
+${o.novelai ? NOVELAI_RULES : ''}
 # セリフ
 - speaker: 話している人物の名前。登場人物の一覧にある名前はその表記のまま使う。ナレーションは空文字。
 - kind: ${LINE_KIND_ORDER.map((k) => `${k}=${LINE_KIND_LABELS[k]}`).join('、')}。普通の会話は speech、心の中は thought、大声は shout、地の文は narration。
@@ -692,7 +777,8 @@ export function normalizeDraft(data: unknown, templates: PageTemplate[] = []): D
         const p = (raw ?? {}) as { layout?: unknown; template?: unknown; panels?: unknown; backdrop?: unknown }
         const rawPanels = Array.isArray(p.panels) ? p.panels : []
         const panels: DraftPanel[] = rawPanels.map((rp) => {
-            const panel = (rp ?? {}) as { scene?: unknown; lines?: unknown; protrude?: unknown }
+            const panel = (rp ?? {}) as { scene?: unknown; lines?: unknown; protrude?: unknown; novelai?: unknown }
+            const novelai = normalizeNovelAI(panel.novelai)
             const protrude = PROTRUDE_EDGES.filter((e) => Array.isArray(panel.protrude) && panel.protrude.includes(e))
             const rawLines = Array.isArray(panel.lines) ? panel.lines : []
             const lines: DraftLine[] = rawLines
@@ -710,7 +796,8 @@ export function normalizeDraft(data: unknown, templates: PageTemplate[] = []): D
             return {
                 scene: typeof panel.scene === 'string' ? panel.scene.trim() : '',
                 lines,
-                ...(protrude.length > 0 ? { protrude } : {})
+                ...(protrude.length > 0 ? { protrude } : {}),
+                ...(novelai ? { novelai } : {})
             }
         })
         if (panels.length === 0) panels.push({ scene: '', lines: [] })
@@ -748,4 +835,18 @@ export function normalizeDraft(data: unknown, templates: PageTemplate[] = []): D
                 : {})
         }
     })
+}
+
+/**
+ * いまの作り先に合わせた依頼文の組み立て方。
+ * STORY_DRAFT_BASE_URL で自前のモデル（RunPod など）につないでいるときだけ成人向けの場面も書かせる。
+ * 問い合わせに失敗したら安全側（Claude 向け）にする。
+ */
+export async function promptOptionsForBackend(): Promise<PromptOptions> {
+    try {
+        const b = await window.electron.storyDraftBackend()
+        return { allowAdult: b.kind === 'openai-compat' }
+    } catch {
+        return {}
+    }
 }

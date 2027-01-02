@@ -21,6 +21,9 @@ export interface ProjectSlice {
     /** 作品の種類（白黒／カラー）。画面に出す道具の切り替えに使う */
     projectKind: ProjectKind
     setProjectKind: (kind: ProjectKind) => void
+    /** AI ラフ案でコマごとの NovelAI 用プロンプトも作るか（二次創作向け） */
+    novelaiPrompts: boolean
+    setNovelaiPrompts: (on: boolean) => void
     templates: PageTemplate[]
     isSaving: boolean
     lastSavedAt: number | null
@@ -36,6 +39,7 @@ export interface ProjectSlice {
         manuscript?: string
         chapters?: MangaProjectData['chapters']
         projectKind?: MangaProjectData['projectKind']
+        novelaiPrompts?: MangaProjectData['novelaiPrompts']
     }) => void
     getProjectData: () => MangaProjectData
     saveProject: () => Promise<void>
@@ -50,6 +54,8 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
     currentProjectPath: null,
     projectKind: 'mono',
     setProjectKind: (kind) => set({ projectKind: kind }),
+    novelaiPrompts: false,
+    setNovelaiPrompts: (on) => set({ novelaiPrompts: on }),
     templates: [],
     isSaving: false,
     lastSavedAt: null,
@@ -99,6 +105,7 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
             manuscriptSelection: null,
             chapters,
             projectKind: data.projectKind === 'color' ? 'color' : 'mono',
+            novelaiPrompts: data.novelaiPrompts === true,
             // 別プロジェクト（またはプル後の再読込）に前の状態の履歴を持ち越さない。
             // 持ち越すと undo で前プロジェクトのページが復元され、自動保存で上書きされる。
             selectedMaterialId: null,
@@ -120,7 +127,8 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
                 backgroundLibrary: state.backgroundLibrary,
                 manuscript: state.manuscript,
                 chapters: state.chapters,
-                ...kindOf(state.projectKind)
+                ...kindOf(state.projectKind),
+                ...(state.novelaiPrompts ? { novelaiPrompts: true } : {})
             }
         }
         const pages = state.pages.map((page) => relativizePageAssets(page, pp))
@@ -132,7 +140,8 @@ export const createProjectSlice: StateCreator<MangaState, [], [], ProjectSlice> 
             backgroundLibrary: state.backgroundLibrary,
             manuscript: state.manuscript,
             chapters: state.chapters,
-            ...kindOf(state.projectKind)
+            ...kindOf(state.projectKind),
+            ...(state.novelaiPrompts ? { novelaiPrompts: true } : {})
         }
     },
 

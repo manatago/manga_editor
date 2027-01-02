@@ -6,7 +6,8 @@ import {
     DRAFT_CHUNK_SIZE,
     MAX_DRAFT_PAGES,
     OUTLINE_SCHEMA,
-    OUTLINE_SYSTEM,
+    buildOutlineSystem,
+    promptOptionsForBackend,
     buildDraftPrompt,
     buildDraftSchema,
     buildDraftSystem,
@@ -78,7 +79,7 @@ export const ChapterModal: React.FC<{ chapterId: string | null; onClose: () => v
         try {
             const count = Math.max(1, Math.min(MAX_DRAFT_PAGES, Math.floor(chapter.pageCount) || 1))
             const res = await window.electron.storyDraftGenerate({
-                system: OUTLINE_SYSTEM,
+                system: buildOutlineSystem(await promptOptionsForBackend()),
                 prompt: buildOutlinePrompt(chapter.story, count, characters, {
                     work,
                     current: filledOutline,
@@ -107,8 +108,10 @@ export const ChapterModal: React.FC<{ chapterId: string | null; onClose: () => v
             })
             if (!ok) return
         }
-        const system = buildDraftSystem(templates)
-        const schema = buildDraftSchema(templates.map((t) => t.name))
+        // 作り先（成人向けの場面を書かせるか）と、作品の設定（NovelAI 用のプロンプトも作るか）で依頼を作り分ける
+        const opts = { ...(await promptOptionsForBackend()), novelai: useMangaStore.getState().novelaiPrompts }
+        const system = buildDraftSystem(templates, opts)
+        const schema = buildDraftSchema(templates.map((t) => t.name), opts)
         // 作り直しの土台（いまの章の中身）と、前の章の最後のページ（話をつなぐための参考）
         const current = chapterPages.map(pageContent)
         const before = pages.filter((p) => chapterIndexOf(p, chapters) < chapterIndex)

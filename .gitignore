@@ -39,3 +39,6 @@ resources/bundled-rembg/*/python/
 resources/bundled-rembg/*/venv/
 # invoke-rembg.py の正は resources/bundled-rembg/invoke-rembg.py（bundle-rembg が各 OS フォルダへコピー）
 resources/bundled-rembg/*/invoke-rembg.py
+
+# RunPod の API キーなど（scripts/llm_pod.py が読む）
+.env

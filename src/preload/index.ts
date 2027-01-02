@@ -170,6 +170,7 @@ const api: Window['electron'] = {
         ipcRenderer.invoke('reference-pages:delete', { projectPath, name }),
     storyDraftGenerate: (payload: unknown) => ipcRenderer.invoke('story-draft:generate', payload),
     storyDraftCancel: () => ipcRenderer.invoke('story-draft:cancel'),
+    storyDraftBackend: () => ipcRenderer.invoke('story-draft:backend'),
     matteStatus: () => ipcRenderer.invoke('matte:status'),
     matteDownload: () => ipcRenderer.invoke('matte:download'),
     matteDownloadCancel: () => ipcRenderer.invoke('matte:download-cancel'),
